@@ -60,6 +60,18 @@ test("render: 글꼴은 링크, 데이터 속 태그는 이스케이프", () => 
   assert.ok(html.length < 500 * 1024, `대시보드가 너무 큼: ${html.length}`);
 });
 
+test("render: 대시보드 스크립트는 문법 오류 없이 읽힌다 (수집 상태 배너 포함)", () => {
+  // 화면 문구에 홑따옴표가 섞이면 스크립트 전체가 멈춰 메일이 하나도 안 보인다
+  for (const kind of [null, "owned", "other"]) {
+    fs.writeFileSync(path.join(root, "collect-fail.json"), JSON.stringify(kind ? { since: new Date().toISOString(), notified: true, kind } : {}));
+    assert.equal(build("render").status, 0);
+    const html = fs.readFileSync(path.join(root, "dashboard.html"), "utf8");
+    const js = html.slice(html.lastIndexOf("<script>") + 8, html.lastIndexOf("</script>"));
+    assert.doesNotThrow(() => new Function(js), `kind=${kind}`);
+  }
+  fs.rmSync(path.join(root, "collect-fail.json"));
+});
+
 test("brief: 체크한 일은 빼고, 오늘 마감을 센다", () => {
   const id = read("data/mails.json").find((m) => m.subject === "주간 보고").tasks[0].id;
   assert.equal(JSON.parse(build("brief").stdout).dueToday.length, 1);

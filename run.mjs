@@ -113,7 +113,7 @@ function openTarget(target) {
 const touchLock = () => { try { fs.writeFileSync(LOCK, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), "utf8"); } catch {} };
 
 // ---------- 알림 (운영체제별) ----------
-function notify(title, body, openPath = null) {
+function notify(title, body, openPath = null, { execute = null } = {}) {
   try {
     const url = !openPath ? null : /^https?:\/\//.test(openPath) ? openPath : fs.existsSync(openPath) ? pathToFileURL(openPath).href : null;
     if (IS_WIN) {
@@ -132,7 +132,7 @@ $id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershe
     } else if (IS_MAC) {
       const tn = which("terminal-notifier");
       const sh = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
-      const click = !url ? [] : egoApp() ? ["-execute", `open -a ${sh(egoApp())} ${sh(url)}`] : ["-open", url];
+      const click = execute ? ["-execute", execute] : !url ? [] : egoApp() ? ["-execute", `open -a ${sh(egoApp())} ${sh(url)}`] : ["-open", url];
       if (tn) spawnSync(tn, ["-title", "auto-mail", "-subtitle", title, "-message", body, "-group", "auto-mail", ...click], { timeout: 20000 });
       else {
         const esc = (s) => String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -145,13 +145,34 @@ $id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershe
 }
 
 // ---------- 수집 실패 추적 ----------
-function registerCollectFail(why) {
+// 수집 실패 원인 분류: 원인마다 알림 문구와 바로잡는 방법이 다르다
+// 반환: { kind: 짧은 이름(원인이 바뀌었는지 비교용), advice: 알림에 넣을 안내, urgent: 10분 기다리지 않고 바로 알릴지 }
+function classifyCollectFail(err) {
+  const e = String(err || "");
+  // 공간 소유권이 사용자에게 완전히 넘어감: 기다려도 안 풀리므로 바로 알리고, 알림을 누르면 되찾는다
+  if (/belongs to the user/i.test(e))
+    return { kind: "owned", advice: "ego lite 에서 수집기 탭을 직접 조작해서 수집기가 그 탭을 못 쓰고 있어요.", urgent: true };
+  // 사람이 지금 수집기 탭을 쓰는 중(잠깐 넘겨받음): 손을 떼면 저절로 풀리므로 되찾지 않고 기다린다
+  if (/Control of this task space is with the user/i.test(e))
+    return { kind: "inuse", advice: "수집기 탭을 사용 중이라 쉬고 있어요. 다 쓰셨으면 그 탭에서 손을 떼 주세요.", urgent: false };
+  // 와이파이·VPN 이 잠깐 끊긴 경우가 많아 10분 기다렸다가 알린다
+  if (isNetError(e))
+    return { kind: "net", advice: "네트워크 연결(와이파이·VPN)을 확인해 주세요.", urgent: false };
+  return { kind: "other", advice: "ego 브라우저가 켜져 있는지 확인해 주세요.", urgent: false };
+}
+const RECLAIM_CMD = () => `${JSON.stringify(process.execPath)} ${JSON.stringify(P("run.mjs"))} --reclaim`;
+function registerCollectFail(why, err = why) {
+  const c = classifyCollectFail(err);
   const f = readJson(COLLECT_FAIL, null) || { since: new Date().toISOString(), notified: false };
   const min = Math.floor((Date.now() - new Date(f.since).getTime()) / 60000);
-  if (!f.notified && min >= COLLECT_ALERT_MIN) {
-    notify("메일 수집이 멈췄어요", `${min}분째 메일을 못 가져오고 있어요. ego 브라우저가 켜져 있는지 확인해 주세요.\n${why || ""}`);
-    f.notified = true; log("수집 중단 알림"); nodeBuild("render");
+  const changed = f.notified && f.kind !== c.kind; // 이미 알렸어도 원인이 바뀌면 다시 알린다 (예: 주말에 ego 꺼짐 -> 월요일 아침 공간 소유권)
+  if ((!f.notified && (c.urgent || min >= COLLECT_ALERT_MIN)) || changed) {
+    const owned = c.kind === "owned";
+    notify("메일 수집이 멈췄어요", `${min}분째 메일을 못 가져오고 있어요. ${c.advice}${owned && IS_MAC ? "\n이 알림을 누르면 수집기가 탭을 되찾아요." : ""}`,
+      null, { execute: owned && IS_MAC ? RECLAIM_CMD() : null });
+    f.notified = true; log(`수집 중단 알림 (${c.kind})`); f.kind = c.kind; saveJson(COLLECT_FAIL, f); nodeBuild("render");
   }
+  f.kind = c.kind;
   saveJson(COLLECT_FAIL, f);
 }
 function clearCollectFail() {
@@ -207,7 +228,7 @@ async function collect() {
     let err = ""; try { err = fs.readFileSync(P("collect.err"), "utf8").trim(); } catch {}
     log(`수집 실패(exit ${code}): ${err.slice(0, 300)}`);
     if (isNetError(err)) noteNetError(err);
-    registerCollectFail("수집 스크립트가 끝나지 않았어요(ego 브라우저가 꺼졌을 수 있어요)");
+    registerCollectFail("수집 스크립트가 끝나지 않았어요(ego 브라우저가 꺼졌을 수 있어요)", err);
     return null;
   }
   const res = readJson(resultFile, null);
@@ -423,6 +444,14 @@ if (argv.includes("--test-notify")) { // 설치 확인용: 알림 한 번 띄우
 if (argv.includes("--open")) { // 대시보드 열기 (없으면 만들고, Mac 은 ego lite 로)
   const ok = ensureDashboard() && openTarget(DASHBOARD);
   console.log(ok ? `opened ${DASHBOARD}` : "대시보드를 열지 못했어요 (run.log 확인)"); process.exit(ok ? 0 : 1);
+}
+if (argv.includes("--reclaim")) { // 수집기 공간 되찾기: 사용자가 직접 실행하거나 '수집 멈춤' 알림을 눌렀을 때
+  rm(P("last-reclaim.json"));
+  const code = await ego("reclaim.mjs", "reclaim");
+  const r = readJson(P("last-reclaim.json"), null);
+  log(`수집기 공간 되찾기: ${r ? r.state : `실패(exit ${code})`}`);
+  notify(r && r.ok ? "수집기 탭을 되찾았어요" : "수집기 탭을 되찾지 못했어요", r && r.ok ? "1분 안에 밀린 메일을 이어서 가져와요." : "ego 브라우저가 켜져 있는지 확인해 주세요.");
+  process.exit(r && r.ok ? 0 : 1);
 }
 if (argv.includes("--check")) { // 설치 확인용: 필요한 프로그램 경로 출력
   console.log(JSON.stringify({ platform: process.platform, node: process.execPath, ego: egoPath(), egoApp: egoApp(), claude: claudePath(), model: CFG.claudeModel || "(CLI 기본값)", schedule: S }, null, 1));
