@@ -297,10 +297,10 @@ function ingestReceipts(pendingFile) {
 function brief() {
   const mails = readJson(DATA, []);
   const marks = readJson(`${ROOT}/data/marks.json`, { done: {}, flag: {} });
-  const done = marks.done || {}, flag = marks.flag || {};
+  const done = marks.done || {}, flag = marks.flag || {}, mine = marks.mine || {};
   const k = new Date(Date.now() + 9 * 3600e3), today = k.toISOString().slice(0, 10);
   const work = mails.filter((m) => !(m.category === "promo" && !m.warning));
-  const open = work.flatMap((m) => (m.tasks || []).filter((t) => !done[t.id] && t.kind !== "watch" && !t.superseded).map((t) => ({ text: t.text, due: t.due, subject: m.subject })));
+  const open = work.flatMap((m) => (m.tasks || []).filter((t) => !done[t.id] && (t.kind !== "watch" || mine[t.id]) && !t.superseded).map((t) => ({ text: t.text, due: t.due, subject: m.subject })));
   const dueToday = open.filter((t) => t.due === today);
   const overdue = open.filter((t) => t.due && t.due < today);
   const week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -365,6 +365,7 @@ body{font-size:16px;line-height:26px}
 .task .owner{margin-left:var(--space-2);vertical-align:middle;font-weight:500}
 .task.done .what{font-weight:500;color:var(--text-muted);text-decoration:line-through}
 .task .badge{flex:none}
+.task .move{flex:none;white-space:nowrap}
 .done-acc{margin-top:var(--space-3)}
 .done-acc .body{padding:0}
 .done-acc .task{padding-left:var(--space-5);padding-right:var(--space-5)}
@@ -471,7 +472,9 @@ body{font-size:16px;line-height:26px}
   .top h1{font-size:24px;line-height:34px}
   .stats,#main>.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2)}
   .task{padding:var(--space-3) var(--space-4);flex-wrap:wrap;gap:0 var(--space-3)}
-  .task>.badge{margin-left:calc(22px + var(--space-3))}
+  .task>.check{flex:1 1 100%}
+  .task>.badge,.task>.move{margin-left:calc(22px + var(--space-3))}
+  .task>.move+.badge{margin-left:0}
   .mails summary{padding:var(--space-4)}
 }`;
 
@@ -587,6 +590,7 @@ const store = {
 };
 const doneMap = store.get("gwmail.done") || {};
 const flagMap = store.get("gwmail.flag") || {}; // 의심 메일 판정: { [메일id]: { v: "safe" | "danger", at } }
+const mineMap = store.get("gwmail.mine") || {}; // 지켜볼 일을 내 할 일로 옮긴 기록: { [할일id]: 시각 }
 const flagOf = m => (m.warning && flagMap[m.id]) ? flagMap[m.id].v : null;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad = n => String(n).padStart(2,"0");
@@ -617,7 +621,7 @@ function dueBadge(due){
 const imp = {high:0, mid:1, low:2};
 const isPromo = m => m.category === "promo" && !m.warning;
 const WORK = MAILS.filter(m => !isPromo(m)), PROMO = MAILS.filter(isPromo);
-const tasks = WORK.flatMap(m => (m.tasks||[]).filter(t => !t.superseded).map(t => ({...t, mail:m}))); // 답장으로 낡은 할 일(변경됨)은 목록에서 뺌
+const tasks = WORK.flatMap(m => (m.tasks||[]).filter(t => !t.superseded).map(t => ({...t, fromWatch: t.kind === "watch", kind: t.kind === "watch" && mineMap[t.id] ? "mine" : t.kind, mail:m}))); // 답장으로 낡은 할 일(변경됨)은 목록에서 뺌
 const DONE_KEEP_DAYS = 7;
 const WATCH_HIDE_AFTER_DAYS = 3; // 마감이 3일 지난 지켜볼 일은 숨김(내 일이 아니므로)
 // 칸별로 처음 보여 줄 개수 ("더 보기"로 늘어남)
@@ -643,6 +647,7 @@ function taskRow(t){
   const owner = t.kind === "watch" ? ' <span class="badge owner"><span class="dot"></span>담당 '+esc(t.owner || "미정")+'</span>' : '';
   return '<div class="task'+(done?" done":"")+(t.kind === "watch" ? " watch" : "")+'"><label class="check"><input type="checkbox" class="box" data-id="'+esc(t.id)+'"'+(done?" checked":"")+'>'+
     '<span class="txt"><span class="what">'+esc(t.text)+owner+'</span><span class="src">'+(t.mail.date ? '<span class="when" title="메일 받은 때">'+esc(recvAt(t.mail))+'</span> · ' : '')+'<a href="#'+esc(t.mail.id)+'" data-open="'+esc(t.mail.id)+'">'+esc(t.mail.subject)+'</a> · '+esc(who)+'</span>'+srcInfo(t.source)+'</span></label>'+
+    (!done && t.fromWatch ? (t.kind === "watch" ? '<button type="button" class="btn ghost move" data-mine="'+esc(t.id)+'" title="처리할일 목록으로 옮겨요">내 할 일로</button>' : '<button type="button" class="btn ghost move" data-unmine="'+esc(t.id)+'" title="참조 메일이라 원래 지켜볼 일이었어요">지켜볼 일로</button>') : '')+
     (done ? '<span class="badge success"><span class="dot"></span>'+esc(md(String(doneMap[t.id]).slice(0,10)))+' 완료</span>' : dueBadge(t.due))+'</div>';
 }
 function render(){
@@ -774,7 +779,7 @@ function mailItem(m, prefix){
     '<span class="open-btns">'+(sN > 1 ? '<button type="button" class="btn ghost" data-series="'+esc(m.series.name)+'">회차 기록 보기 · '+sN+'회차</button>' : '')+
     '<a class="btn secondary" href="'+esc(m.gwUrl || GW_HOME)+'" target="_blank" rel="noopener">'+(m.gwUrl ? "그룹웨어에서 열기" : "그룹웨어 열기")+'</a></span></div>'+
     (m.warning ? warnBlock(m, fl, wTitle) : riskList(m))+threadWarn+
-    blk("할 일", (m.tasks||[]).map(t => t.superseded ? '<s>'+esc(t.text)+'</s> <span class="badge"><span class="dot"></span>변경됨</span>'+(t.superseded.why ? '<br><span class="hint">'+esc(t.superseded.why)+'</span>' : "") : esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+(t.kind === "watch" ? ' · 지켜볼 일(담당 '+esc(t.owner || "미정")+')' : '')+'<br>'+srcInfo(t.source))) +
+    blk("할 일", (m.tasks||[]).map(t => t.superseded ? '<s>'+esc(t.text)+'</s> <span class="badge"><span class="dot"></span>변경됨</span>'+(t.superseded.why ? '<br><span class="hint">'+esc(t.superseded.why)+'</span>' : "") : esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+(t.kind === "watch" && !mineMap[t.id] ? ' · 지켜볼 일(담당 '+esc(t.owner || "미정")+')' : '')+'<br>'+srcInfo(t.source))) +
     ((m.threadNew||[]).length ? '<div class="blk"><h3>이번 답장에서 새로 나온 내용</h3><ul class="t-new">'+m.threadNew.map(x => '<li>'+esc(x)+'</li>').join("")+'</ul></div>' : '') +
     blk("핵심 내용", (m.points||[]).map(esc)) +
     (th ? '<div class="blk"><h3>대화 흐름 · '+th.length+'통</h3><ol class="t-flow">'+th.map((it, i) =>
@@ -887,6 +892,14 @@ document.addEventListener("click", e => {
     else if(k === "mail") SHOW.mailDays += 7;
     else if(k.indexOf("hist:") === 0){ const n = k.slice(5); SHOW.hist[n] = (SHOW.hist[n] || 10) + 20; }
     render(); renderSeries(); renderMails();
+    return;
+  }
+  const mv = e.target.closest("[data-mine],[data-unmine]");
+  if(mv){ // 지켜볼 일 ↔ 내 할 일
+    e.preventDefault();
+    if(mv.dataset.mine) mineMap[mv.dataset.mine] = new Date().toISOString(); else delete mineMap[mv.dataset.unmine];
+    tasks.forEach(t => { if(t.fromWatch) t.kind = mineMap[t.id] ? "mine" : "watch"; }); // 목록은 처음 한 번 만들어 두므로 여기서 갱신
+    store.set("gwmail.mine", mineMap); render(); renderTabs(); renderMails();
     return;
   }
   const f = e.target.closest("[data-flag]");

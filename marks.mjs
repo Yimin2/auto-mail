@@ -3,7 +3,7 @@
 const fs = await import("node:fs/promises");
 const { fileURLToPath, pathToFileURL } = await import("node:url");
 const ROOT = fileURLToPath(new URL(".", import.meta.url)).replace(/\\/g, "/").replace(/\/$/, "");
-const out = { ok: false, done: {}, flag: {}, at: new Date().toISOString() };
+const out = { ok: false, done: {}, flag: {}, mine: {}, at: new Date().toISOString() };
 const task = await taskSpace("gw-mail-collector");
 let page = null;
 try {
@@ -11,7 +11,7 @@ try {
   await page.goto(pathToFileURL(`${ROOT}/dashboard.html`).href, { timeout: 30000 });
   const r = await page.evaluate(() => {
     const get = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch { return {}; } };
-    return { done: get("gwmail.done"), flag: get("gwmail.flag") };
+    return { done: get("gwmail.done"), flag: get("gwmail.flag"), mine: get("gwmail.mine") }; // mine: 지켜볼 일을 내 할 일로 옮긴 기록
   });
   Object.assign(out, r, { ok: true });
 } catch (err) {

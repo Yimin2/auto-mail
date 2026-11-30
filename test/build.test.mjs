@@ -82,6 +82,20 @@ test("brief: 체크한 일은 빼고, 오늘 마감을 센다", () => {
   assert.equal(b.suspicious, 1);
 });
 
+test("brief: 지켜볼 일은 빼고, 내 할 일로 옮긴 것은 센다", () => {
+  const f = path.join(root, "data/mails.json"), mails = read("data/mails.json");
+  const m = mails.find((x) => x.subject === "주간 보고");
+  const wid = `${m.id}#w`;
+  m.tasks.push({ id: wid, text: "참조로 받은 일", due: today, kind: "watch", owner: "박", source: null });
+  fs.writeFileSync(f, JSON.stringify(mails));
+  const marks = (mine) => fs.writeFileSync(path.join(root, "data/marks.json"), JSON.stringify({ ok: true, done: {}, flag: {}, mine }));
+  marks({});
+  assert.ok(!JSON.parse(build("brief").stdout).dueToday.includes("참조로 받은 일"));
+  marks({ [wid]: new Date().toISOString() });
+  assert.ok(JSON.parse(build("brief").stdout).dueToday.includes("참조로 받은 일"));
+  m.tasks.pop(); fs.writeFileSync(f, JSON.stringify(mails));
+});
+
 test("수신 확인 메일은 반복 메일 묶음에 넣지 않는다", () => {
   const p3 = path.join(root, "p3.json");
   fs.writeFileSync(p3, JSON.stringify([{ dir: "/x/inbox/20261119-1100_읽음", subject: "수신 확인(읽음): 견적 요청", when: `${today} 11:00` }]));
