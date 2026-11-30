@@ -105,6 +105,15 @@ test("brief: 대시보드에서 직접 추가한 할 일도 세고, 체크하면
   assert.ok(!JSON.parse(build("brief").stdout).dueToday.includes("직접 넣은 일"));
 });
 
+test("brief: 메일 없이 직접 남긴 할 일도 세고, 체크하면 뺀다", () => {
+  const c = { id: "own#1", text: "혼자 남긴 일", due: today, at: new Date().toISOString() };
+  const marks = (done) => fs.writeFileSync(path.join(root, "data/marks.json"), JSON.stringify({ ok: true, done, flag: {}, mine: {}, custom: {}, own: [c] }));
+  marks({});
+  assert.ok(JSON.parse(build("brief").stdout).dueToday.includes("혼자 남긴 일"));
+  marks({ [c.id]: new Date().toISOString() });
+  assert.ok(!JSON.parse(build("brief").stdout).dueToday.includes("혼자 남긴 일"));
+});
+
 test("수신 확인 메일은 반복 메일 묶음에 넣지 않는다", () => {
   const p3 = path.join(root, "p3.json");
   fs.writeFileSync(p3, JSON.stringify([{ dir: "/x/inbox/20261119-1100_읽음", subject: "수신 확인(읽음): 견적 요청", when: `${today} 11:00` }]));

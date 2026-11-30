@@ -297,11 +297,12 @@ function ingestReceipts(pendingFile) {
 function brief() {
   const mails = readJson(DATA, []);
   const marks = readJson(`${ROOT}/data/marks.json`, { done: {}, flag: {} });
-  const done = marks.done || {}, flag = marks.flag || {}, mine = marks.mine || {}, custom = marks.custom || {};
+  const done = marks.done || {}, flag = marks.flag || {}, mine = marks.mine || {}, custom = marks.custom || {}, own = Array.isArray(marks.own) ? marks.own : [];
   const k = new Date(Date.now() + 9 * 3600e3), today = k.toISOString().slice(0, 10);
   const work = mails.filter((m) => !(m.category === "promo" && !m.warning));
   const open = work.flatMap((m) => (m.tasks || []).filter((t) => !done[t.id] && (t.kind !== "watch" || mine[t.id]) && !t.superseded).map((t) => ({ text: t.text, due: t.due, subject: m.subject })))
-    .concat(Object.values(custom).flat().filter((c) => c && !done[c.id]).map((c) => ({ text: c.text, due: c.due || null }))); // 대시보드에서 직접 추가한 할 일
+    .concat(Object.values(custom).flat().filter((c) => c && !done[c.id]).map((c) => ({ text: c.text, due: c.due || null }))) // 대시보드에서 메일을 할 일로 추가한 것
+    .concat(own.filter((c) => c && !done[c.id]).map((c) => ({ text: c.text, due: c.due || null }))); // 메일 없이 직접 남긴 할 일
   const dueToday = open.filter((t) => t.due === today);
   const overdue = open.filter((t) => t.due && t.due < today);
   const week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -389,6 +390,9 @@ body{font-size:16px;line-height:26px}
 .from-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap}
 .from-row .btn{text-decoration:none}
 .open-btns{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
+.owntask{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-3)}
+.owntask .input{width:auto;height:44px;min-height:0;padding:0 var(--space-3);resize:none}
+.owntask .input[name=text]{flex:1 1 240px;min-width:0}
 .series summary{min-height:auto;padding:var(--space-4) var(--space-5);align-items:flex-start;gap:var(--space-4);font-weight:400}
 .series summary>span[aria-hidden]{display:none}
 .series .m-side .chev{display:inline-block;transition:transform var(--duration-base) var(--ease-out)}
@@ -556,6 +560,7 @@ function render() {
   <div class="col">
   <div class="pane" data-pane="tasks" id="paneTasks">
   <div class="sec"><h2>처리할 일</h2><span class="hint" id="taskHint"></span></div>
+  <form class="owntask" id="ownForm" autocomplete="off"><input class="input" name="text" maxlength="80" required placeholder="메일 없이 직접 할 일 남기기" aria-label="직접 남길 할 일"><input class="input" type="date" name="due" aria-label="마감일(선택)" title="마감일(선택)"><button type="submit" class="btn secondary">남기기</button></form>
   <div class="card list" id="open"></div>
   <div class="acc done-acc" id="watchWrap"><details><summary><span><span id="watchSum"></span> <span class="hint" style="font-weight:500">· 숫자·알림에는 빠져요</span></span><span aria-hidden="true">⌄</span></summary><div class="body" id="watch"></div></details></div>
   <div class="acc done-acc" id="doneWrap"><details><summary><span><span id="doneSum"></span> <span class="hint" style="font-weight:500">· 체크 후 7일 동안 보여요</span></span><span aria-hidden="true">⌄</span></summary><div class="body" id="done"></div></details></div>
@@ -595,6 +600,8 @@ const mineMap = store.get("gwmail.mine") || {}; // 지켜볼 일을 내 할 일�
 const customMap = store.get("gwmail.custom") || {}; // 메일에서 직접 추가한 할 일: { [메일id]: [{ id, text, due, at }] }
 const customOf = m => (customMap[m.id] || []).map(c => ({ id: c.id, text: c.text, due: c.due || null, kind: "mine", owner: null, custom: true,
   source: { file: "메일 본문", where: null, quote: null, why: "메일을 보고 직접 추가한 할 일이에요" } }));
+const ownList = store.get("gwmail.own") || []; // 메일 없이 직접 남긴 할 일: [{ id, text, due, at }]
+const localDay = iso => { const d = new Date(iso); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); };
 const flagOf = m => (m.warning && flagMap[m.id]) ? flagMap[m.id].v : null;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad = n => String(n).padStart(2,"0");
@@ -628,7 +635,8 @@ const WORK = MAILS.filter(m => !isPromo(m)), PROMO = MAILS.filter(isPromo);
 let tasks = [];
 function buildTasks(){ // 답장으로 낡은 할 일(변경됨)은 목록에서 뺌 · 옮김·직접 추가가 바뀌면 다시 만든다
   tasks = WORK.flatMap(m => (m.tasks||[]).filter(t => !t.superseded).map(t => ({...t, fromWatch: t.kind === "watch", kind: t.kind === "watch" && mineMap[t.id] ? "mine" : t.kind, mail:m})))
-    .concat(MAILS.flatMap(m => customOf(m).map(t => ({...t, mail:m}))));
+    .concat(MAILS.flatMap(m => customOf(m).map(t => ({...t, mail:m}))))
+    .concat(ownList.map(c => ({ id: c.id, text: c.text, due: c.due || null, kind: "mine", owner: null, own: true, at: c.at, source: null, mail: null })));
 }
 buildTasks();
 const DONE_KEEP_DAYS = 7;
@@ -652,6 +660,10 @@ function srcInfo(s){
 }
 function taskRow(t){
   const done = !!doneMap[t.id];
+  if(t.own) return '<div class="task'+(done?" done":"")+'"><label class="check"><input type="checkbox" class="box" data-id="'+esc(t.id)+'"'+(done?" checked":"")+'>'+
+    '<span class="txt"><span class="what">'+esc(t.text)+'</span><span class="src"><span class="when">'+esc(recvAt({ date: localDay(t.at), time: pad(new Date(t.at).getHours())+":"+pad(new Date(t.at).getMinutes()) }))+'</span> · 직접 남긴 할 일</span></span></label>'+
+    '<button type="button" class="btn ghost move" data-unown="'+esc(t.id)+'">지우기</button>'+
+    (done ? '<span class="badge success"><span class="dot"></span>'+esc(md(String(doneMap[t.id]).slice(0,10)))+' 완료</span>' : dueBadge(t.due))+'</div>';
   const who = (t.mail.from||"").split("·")[0].trim();
   const owner = t.kind === "watch" ? ' <span class="badge owner"><span class="dot"></span>담당 '+esc(t.owner || "미정")+'</span>' : '';
   return '<div class="task'+(done?" done":"")+(t.kind === "watch" ? " watch" : "")+'"><label class="check"><input type="checkbox" class="box" data-id="'+esc(t.id)+'"'+(done?" checked":"")+'>'+
@@ -663,7 +675,7 @@ function taskRow(t){
 function render(){
   const byDue = (a,b) => {
     const da = a.due || "9999-99-99", db = b.due || "9999-99-99";
-    return da < db ? -1 : da > db ? 1 : imp[a.mail.importance] - imp[b.mail.importance];
+    return da < db ? -1 : da > db ? 1 : (a.mail ? imp[a.mail.importance] : 1) - (b.mail ? imp[b.mail.importance] : 1);
   };
   const open = tasks.filter(t => !doneMap[t.id] && t.kind !== "watch").sort(byDue);
   const watch = tasks.filter(t => !doneMap[t.id] && t.kind === "watch" && !(t.due && dayDiff(t.due) < -WATCH_HIDE_AFTER_DAYS)).sort(byDue);
@@ -851,6 +863,14 @@ function renderSearch(){
     ? '<div class="acc mails">'+hits.slice(0, 50).map(m => mailItem(m, "s-")).join("")+'</div>'+(hits.length > 50 ? '<p class="hint">결과가 많아 최근 50통만 보여 드려요. 검색어를 더 붙여 보세요.</p>' : '')
     : '<div class="card"><div class="empty">'+ICON.inbox+'<b style="font-size:18px">찾는 메일이 없어요</b><span class="hint">대시보드에 남아 있는 최근 메일에서만 찾아요. 45일 지난 메일은 월별 보관 파일에 있어요.</span></div></div>';
 }
+document.getElementById("ownForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const f = e.target, text = f.elements.text.value.trim(); if(!text) return;
+  ownList.push({ id: "own#"+Date.now().toString(36), text, due: f.elements.due.value || null, at: new Date().toISOString() });
+  store.set("gwmail.own", ownList);
+  f.reset(); f.elements.text.focus();
+  buildTasks(); render(); renderTabs();
+});
 document.addEventListener("change", e => {
   const id = e.target.dataset && e.target.dataset.id; if(!id) return;
   if(e.target.checked) doneMap[id] = new Date().toISOString(); else delete doneMap[id];
@@ -915,6 +935,14 @@ document.addEventListener("click", e => {
     store.set("gwmail.custom", customMap);
     buildTasks(); render(); renderTabs(); renderMails();
     const d = document.getElementById(OPENMAP[id] || id); if(d) d.open = true;
+    return;
+  }
+  const uo = e.target.closest("[data-unown]");
+  if(uo){
+    e.preventDefault();
+    const i = ownList.findIndex(c => c.id === uo.dataset.unown); if(i >= 0) ownList.splice(i, 1);
+    delete doneMap[uo.dataset.unown]; store.set("gwmail.done", doneMap); store.set("gwmail.own", ownList);
+    buildTasks(); render(); renderTabs();
     return;
   }
   const uc = e.target.closest("[data-uncustom]");
