@@ -344,6 +344,7 @@ body{font-size:16px;line-height:26px}
 .task .what{font-weight:700}
 .task .src{font-size:14px;line-height:22px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .task .src a{color:inherit;text-underline-offset:3px}
+.task .src .when{color:var(--text);font-variant-numeric:tabular-nums}
 @media (hover:hover){.task .src a:hover{color:var(--primary-text)}.srcinfo:hover{color:var(--text)}}
 .list{overflow:visible}
 /* 근거 칩: Badge 재질(surface · border · radius-full) + 아이콘, 마우스를 올리면 Tooltip */
@@ -593,6 +594,8 @@ const today = (() => { const d = new Date(); return d.getFullYear()+"-"+pad(d.ge
 const dayDiff = d => Math.round((new Date(d+"T00:00:00") - new Date(today+"T00:00:00")) / 86400000);
 const WD = ["일","월","화","수","목","금","토"];
 const md = d => d.slice(5).replace("-","/");
+// 메일 받은 때: 오늘·어제는 말로, 그 전은 월/일(요일) · 할 일 줄 앞에 붙여 언제 온 메일인지 보이게
+const recvAt = m => { if(!m.date) return ""; const n = dayDiff(m.date); const day = n === 0 ? "오늘" : n === -1 ? "어제" : md(m.date)+"("+WD[new Date(m.date+"T00:00:00").getDay()]+")"; return day+(m.time ? " "+m.time : ""); };
 const ICON = {
   clip: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/></svg>',
   mail: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
@@ -639,7 +642,7 @@ function taskRow(t){
   const who = (t.mail.from||"").split("·")[0].trim();
   const owner = t.kind === "watch" ? ' <span class="badge owner"><span class="dot"></span>담당 '+esc(t.owner || "미정")+'</span>' : '';
   return '<div class="task'+(done?" done":"")+(t.kind === "watch" ? " watch" : "")+'"><label class="check"><input type="checkbox" class="box" data-id="'+esc(t.id)+'"'+(done?" checked":"")+'>'+
-    '<span class="txt"><span class="what">'+esc(t.text)+owner+'</span><span class="src"><a href="#'+esc(t.mail.id)+'" data-open="'+esc(t.mail.id)+'">'+esc(t.mail.subject)+'</a> · '+esc(who)+'</span>'+srcInfo(t.source)+'</span></label>'+
+    '<span class="txt"><span class="what">'+esc(t.text)+owner+'</span><span class="src">'+(t.mail.date ? '<span class="when" title="메일 받은 때">'+esc(recvAt(t.mail))+'</span> · ' : '')+'<a href="#'+esc(t.mail.id)+'" data-open="'+esc(t.mail.id)+'">'+esc(t.mail.subject)+'</a> · '+esc(who)+'</span>'+srcInfo(t.source)+'</span></label>'+
     (done ? '<span class="badge success"><span class="dot"></span>'+esc(md(String(doneMap[t.id]).slice(0,10)))+' 완료</span>' : dueBadge(t.due))+'</div>';
 }
 function render(){
