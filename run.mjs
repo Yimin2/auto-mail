@@ -168,12 +168,32 @@ function registerCollectFail(why, err = why) {
   const changed = f.notified && f.kind !== c.kind; // 이미 알렸어도 원인이 바뀌면 다시 알린다 (예: 주말에 ego 꺼짐 -> 월요일 아침 공간 소유권)
   if ((!f.notified && (c.urgent || min >= COLLECT_ALERT_MIN)) || changed) {
     const owned = c.kind === "owned";
-    notify("메일 수집이 멈췄어요", `${min}분째 메일을 못 가져오고 있어요. ${c.advice}${owned && IS_MAC ? "\n이 알림을 누르면 수집기가 탭을 되찾아요." : ""}`,
+    notify("메일 수집이 멈췄어요", `${min}분째 메일을 못 가져오고 있어요. ${c.advice}${owned ? `\n${IS_MAC ? "이 알림을 누르거나 " : ""}대시보드의 '수집기 되찾기' 버튼을 누르면 탭을 되찾아요.` : ""}`,
       null, { execute: owned && IS_MAC ? RECLAIM_CMD() : null });
     f.notified = true; log(`수집 중단 알림 (${c.kind})`); f.kind = c.kind; saveJson(COLLECT_FAIL, f); nodeBuild("render");
   }
   f.kind = c.kind;
   saveJson(COLLECT_FAIL, f);
+}
+// 수집기 공간 되찾기 (사용자가 명령·알림·대시보드 버튼으로 요청했을 때만 부른다: ego 규칙상 허락 없이 되찾지 않음)
+async function reclaimNow() {
+  rm(P("last-reclaim.json"));
+  const code = await ego("reclaim.mjs", "reclaim");
+  const r = readJson(P("last-reclaim.json"), null);
+  log(`수집기 공간 되찾기: ${r ? r.state : `실패(exit ${code})`}`);
+  notify(r && r.ok ? "수집기 탭을 되찾았어요" : "수집기 탭을 되찾지 못했어요", r && r.ok ? "1분 안에 밀린 메일을 이어서 가져와요." : "ego 브라우저가 켜져 있는지 확인해 주세요.");
+  return r;
+}
+// 공간이 사용자에게 넘어가 멈춘 동안: 대시보드에서 '수집기 되찾기'를 눌렀는지(멈춘 뒤에 누른 것만) 보고, 눌렀으면 되찾는다
+async function reclaimIfRequested() {
+  const f = readJson(COLLECT_FAIL, null);
+  if (!f || f.kind !== "owned") return;
+  rm(P("last-reclaim-req.json"));
+  await ego("reclaim-req.mjs", "reclaim-req");
+  const q = readJson(P("last-reclaim-req.json"), null);
+  if (!q || !q.req || !(new Date(q.req) >= new Date(f.since))) return;
+  log("대시보드에서 수집기 되찾기 요청");
+  await reclaimNow();
 }
 function clearCollectFail() {
   if (!fs.existsSync(COLLECT_FAIL)) return;
@@ -229,6 +249,7 @@ async function collect() {
     log(`수집 실패(exit ${code}): ${err.slice(0, 300)}`);
     if (isNetError(err)) noteNetError(err);
     registerCollectFail("수집 스크립트가 끝나지 않았어요(ego 브라우저가 꺼졌을 수 있어요)", err);
+    await reclaimIfRequested();
     return null;
   }
   const res = readJson(resultFile, null);
@@ -446,11 +467,7 @@ if (argv.includes("--open")) { // 대시보드 열기 (없으면 만들고, Mac 
   console.log(ok ? `opened ${DASHBOARD}` : "대시보드를 열지 못했어요 (run.log 확인)"); process.exit(ok ? 0 : 1);
 }
 if (argv.includes("--reclaim")) { // 수집기 공간 되찾기: 사용자가 직접 실행하거나 '수집 멈춤' 알림을 눌렀을 때
-  rm(P("last-reclaim.json"));
-  const code = await ego("reclaim.mjs", "reclaim");
-  const r = readJson(P("last-reclaim.json"), null);
-  log(`수집기 공간 되찾기: ${r ? r.state : `실패(exit ${code})`}`);
-  notify(r && r.ok ? "수집기 탭을 되찾았어요" : "수집기 탭을 되찾지 못했어요", r && r.ok ? "1분 안에 밀린 메일을 이어서 가져와요." : "ego 브라우저가 켜져 있는지 확인해 주세요.");
+  const r = await reclaimNow();
   process.exit(r && r.ok ? 0 : 1);
 }
 if (argv.includes("--check")) { // 설치 확인용: 필요한 프로그램 경로 출력

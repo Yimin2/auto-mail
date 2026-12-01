@@ -602,6 +602,9 @@ const customOf = m => (customMap[m.id] || []).map(c => ({ id: c.id, text: c.text
   source: { file: "메일 본문", where: null, quote: null, why: "메일을 보고 직접 추가한 할 일이에요" } }));
 const ownList = store.get("gwmail.own") || []; // 메일 없이 직접 남긴 할 일: [{ id, text, due, at }]
 const localDay = iso => { const d = new Date(iso); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); };
+// 대시보드 '수집기 되찾기' 버튼: 누른 시각을 남기면 수집기가 다음 실행(1분 안)에 읽고 탭을 되찾는다
+let reclaimClicked = false; // 저장이 막힌 환경에서도 누른 뒤 화면은 바로 바뀌게
+const reclaimAsked = () => { const r = store.get("gwmail.reclaimReq"); return reclaimClicked || !!(r && STATUS.failSince && r >= STATUS.failSince); };
 const flagOf = m => (m.warning && flagMap[m.id]) ? flagMap[m.id].v : null;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad = n => String(n).padStart(2,"0");
@@ -701,8 +704,9 @@ function render(){
   const hm = iso => { const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? "" : (d.getMonth()+1) + "/" + d.getDate() + " ") + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
   if(STATUS.loginSince) alert += '<div class="banner danger" role="alert">'+ICON.warn+'<div class="txt"><strong>메일 수집이 멈춰 있어요 · '+esc(hm(STATUS.loginSince))+'부터 그룹웨어 로그인 필요</strong>그룹웨어 로그인이 풀렸어요. ego 브라우저에서 다시 로그인하면 밀린 메일을 이어서 가져와요.</div><a class="act" href="'+esc(GW_HOME)+'" target="_blank" rel="noopener">그룹웨어 로그인 열기</a></div>';
   else if(STATUS.failSince) alert += '<div class="banner danger" role="alert">'+ICON.warn+'<div class="txt"><strong>메일 수집이 멈춰 있어요 · '+esc(hm(STATUS.failSince))+'부터</strong>'+(STATUS.failKind === "owned"
-    ? 'ego lite 에서 수집기 탭을 직접 조작해서 수집기가 그 탭을 쓰지 못하고 있어요. “메일 수집이 멈췄어요” 알림을 누르거나 터미널에서 node run.mjs --reclaim 을 실행하면 되찾아요.'
-    : 'ego 브라우저가 켜져 있는지, PC가 절전 상태가 아닌지 확인해 주세요.')+'</div></div>';
+    ? (reclaimAsked() ? '되찾기를 요청했어요. 1분 안에 수집기가 탭을 되찾고 밀린 메일을 이어서 가져와요.' : 'ego lite 에서 수집기 탭을 직접 조작해서 수집기가 그 탭을 쓰지 못하고 있어요. 그 탭을 다 쓰셨으면 되찾기를 눌러 주세요.')
+    : 'ego 브라우저가 켜져 있는지, PC가 절전 상태가 아닌지 확인해 주세요.')+'</div>'+
+    (STATUS.failKind === "owned" ? (reclaimAsked() ? '<span class="act" aria-live="polite">요청함</span>' : '<button type="button" class="act" data-reclaim>수집기 되찾기</button>') : '')+'</div>';
   if(alert) alert += '<div style="height:var(--space-3)"></div>';
   if(dueToday.length) alert += '<div class="banner danger" role="alert">'+ICON.clock+'<div class="txt"><strong>오늘 마감인 일이 '+dueToday.length+'개 있어요</strong>'+esc(dueToday.map(t => t.text).join(" · "))+'</div></div>';
   if(warns.length) alert += '<div class="banner warning" role="status" style="margin-top:var(--space-3)">'+ICON.warn+'<div class="txt"><strong>확인이 필요한 의심 메일이 '+warns.length+'통 있어요</strong>열어 보고 의심 해제 또는 위험으로 표시해 주세요. '+esc(warns.map(m => m.subject).join(" · "))+'</div><a class="act" href="#'+esc(warns[0].id)+'" data-open="'+esc(warns[0].id)+'">확인하기</a></div>';
@@ -926,6 +930,7 @@ document.addEventListener("click", e => {
     render(); renderSeries(); renderMails();
     return;
   }
+  if(e.target.closest("[data-reclaim]")){ e.preventDefault(); reclaimClicked = true; store.set("gwmail.reclaimReq", new Date().toISOString()); render(); return; }
   const ad = e.target.closest("[data-addtask]");
   if(ad){ // 메일을 바로 할 일로: 제목 그대로, 마감은 메일 받은 날짜 (한 메일에 하나만)
     e.preventDefault();
