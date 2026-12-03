@@ -168,7 +168,7 @@ function registerCollectFail(why, err = why) {
   const changed = f.notified && f.kind !== c.kind; // 이미 알렸어도 원인이 바뀌면 다시 알린다 (예: 주말에 ego 꺼짐 -> 월요일 아침 공간 소유권)
   if ((!f.notified && (c.urgent || min >= COLLECT_ALERT_MIN)) || changed) {
     const owned = c.kind === "owned";
-    notify("메일 수집이 멈췄어요", `${min}분째 메일을 못 가져오고 있어요. ${c.advice}${owned ? `\n${IS_MAC ? "이 알림을 누르거나 " : ""}대시보드의 '수집기 되찾기' 버튼을 누르면 탭을 되찾아요.` : ""}`,
+    notify("메일 수집이 멈췄어요", `${min}분째 메일을 못 가져오고 있어요. ${c.advice}${owned ? `\n${IS_MAC ? "이 알림을 누르거나 " : ""}대시보드의 '수집기 되찾기'(또는 톱니바퀴 > 수집기 다시 돌리기)를 누르면 탭을 되찾아요.` : ""}`,
       null, { execute: owned && IS_MAC ? RECLAIM_CMD() : null });
     f.notified = true; log(`수집 중단 알림 (${c.kind})`); f.kind = c.kind; saveJson(COLLECT_FAIL, f); nodeBuild("render");
   }

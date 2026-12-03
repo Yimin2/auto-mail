@@ -328,6 +328,15 @@ body{font-size:16px;line-height:26px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-6)}
 .top h1{margin:0;font-size:28px;line-height:36px;font-weight:700;letter-spacing:-0.01em;text-wrap:balance}
 .top .hint{margin:0}
+.top-r{display:flex;align-items:center;gap:var(--space-2);margin-left:auto}
+.top-r .btn.icon{color:var(--text-muted)}
+dialog.settings{margin:auto;color:var(--text)}
+dialog.settings:not([open]){display:none}
+dialog.settings::backdrop{background:rgba(0,0,0,.35)}
+.set-sec{display:flex;flex-direction:column;gap:var(--space-3)}
+.set-sec h4{margin:0;font-size:16px;line-height:24px;font-weight:700}
+.set-sec #setCollect{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2)}
+.set-sec .set-st{color:var(--text);line-height:28px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4);margin-bottom:var(--space-6)}
 .stats .card{padding:var(--space-5) var(--space-6);gap:var(--space-1)}
 .stats .value{font-size:28px;line-height:36px;font-weight:800;font-variant-numeric:tabular-nums}
@@ -495,7 +504,8 @@ function render() {
   // 수집 상태: 로그인 필요 / 수집 실패 (run.mjs 가 남기는 파일)
   const loginSt = fs.existsSync(`${ROOT}/login-required.flag`) ? (readJson(`${ROOT}/login-required.flag`, null) || { since: new Date(fs.statSync(`${ROOT}/login-required.flag`).mtimeMs).toISOString() }) : null;
   const failSt = readJson(`${ROOT}/collect-fail.json`, null);
-  const statusData = JSON.stringify({ loginSince: loginSt && loginSt.since || null, failSince: failSt && failSt.notified ? failSt.since : null, failKind: failSt && failSt.kind || null }).replace(/</g, "\\u003c");
+  const lastOk = (readJson(`${ROOT}/state.json`, null) || {}).lastOkAt || null; // 마지막으로 수집에 성공한 시각 (환경설정에 표시)
+  const statusData = JSON.stringify({ loginSince: loginSt && loginSt.since || null, failSince: failSt && failSt.notified ? failSt.since : null, failKind: failSt && failSt.kind || null, lastOk }).replace(/</g, "\\u003c");
   const series = [...seriesGroups().entries()].map(([name, arr]) => ({
     name, items: arr.slice(0, 26).map((m) => ({ id: m.id, date: m.date, time: m.time, subject: m.subject, oneLine: m.oneLine,
       issue: m.series.issue, changes: m.series.changes || [], compared: !!m.series.compared, points: m.points || [] })),
@@ -543,7 +553,11 @@ function render() {
 <style>${PAGE_CSS}</style>
 </head>
 <body><div class="wrap">
-  <header class="top"><h1>메일 할 일</h1><p class="hint">마지막 갱신 ${built}</p></header>
+  <header class="top"><h1>메일 할 일</h1><div class="top-r"><p class="hint">마지막 갱신 ${built}</p>
+    <button type="button" class="btn ghost icon" id="setBtn" aria-label="환경설정" aria-haspopup="dialog" title="환경설정"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
+  <dialog class="modal settings" id="settings" aria-labelledby="setTitle"><h3 id="setTitle">환경설정</h3>
+    <section class="set-sec"><h4>메일 수집</h4><div id="setCollect"></div></section>
+    <div class="actions"><button type="button" class="btn secondary" data-setclose>닫기</button></div></dialog>
   <span class="search search-bar" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
     <input id="q" class="input" type="search" placeholder="제목, 보낸 사람, 할 일, 내용으로 찾기 (Ctrl+F)" aria-label="메일 검색" autocomplete="off">
     <button type="button" class="clear" data-clear="1" aria-label="검색어 지우기" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
@@ -605,6 +619,21 @@ const localDay = iso => { const d = new Date(iso); return d.getFullYear()+"-"+pa
 // 대시보드 '수집기 되찾기' 버튼: 누른 시각을 남기면 수집기가 다음 실행(1분 안)에 읽고 탭을 되찾는다
 let reclaimClicked = false; // 저장이 막힌 환경에서도 누른 뒤 화면은 바로 바뀌게
 const reclaimAsked = () => { const r = store.get("gwmail.reclaimReq"); return reclaimClicked || !!(r && STATUS.failSince && r >= STATUS.failSince); };
+// 환경설정 > 메일 수집: 지금 상태와 '수집기 다시 돌리기' 버튼 (누르면 수집기가 1분 안에 탭을 되찾고 다시 돈다)
+function renderSettings(){
+  const when = iso => { if(!iso) return "기록 없음"; const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? "오늘 " : (d.getMonth()+1) + "/" + d.getDate() + " ") + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+  const owned = STATUS.failSince && STATUS.failKind === "owned";
+  let st;
+  if(owned) st = '<span class="badge danger"><span class="dot"></span>멈춤</span> ' + esc(when(STATUS.failSince)) + '부터 · 수집기 탭을 ego lite 에서 직접 조작해서 쓰지 못하고 있어요';
+  else if(STATUS.loginSince) st = '<span class="badge danger"><span class="dot"></span>멈춤</span> ' + esc(when(STATUS.loginSince)) + '부터 · 그룹웨어 로그인이 필요해요';
+  else if(STATUS.failSince) st = '<span class="badge danger"><span class="dot"></span>멈춤</span> ' + esc(when(STATUS.failSince)) + '부터 · ego 브라우저가 켜져 있는지 확인해 주세요';
+  else st = '<span class="badge success"><span class="dot"></span>정상</span> 1분마다 새 메일을 가져와요';
+  const btn = reclaimAsked()
+    ? '<p class="hint" aria-live="polite">요청했어요. 1분 안에 수집기가 탭을 되찾고 다시 돌아요.</p>'
+    : '<button type="button" class="btn primary" data-reclaim>수집기 다시 돌리기</button><p class="hint">수집이 멈췄을 때 누르세요. 수집기가 ego lite 의 수집기 탭을 되찾아 1분 안에 다시 돌아요.</p>';
+  document.getElementById("setCollect").innerHTML = '<p class="set-st">' + st + '</p><p class="hint">마지막 수집 ' + esc(when(STATUS.lastOk)) + '</p>' + btn +
+    (STATUS.loginSince && !owned ? '<a class="btn secondary" href="' + esc(GW_HOME) + '" target="_blank" rel="noopener">그룹웨어 로그인 열기</a>' : '');
+}
 const flagOf = m => (m.warning && flagMap[m.id]) ? flagMap[m.id].v : null;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad = n => String(n).padStart(2,"0");
@@ -702,7 +731,8 @@ function render(){
 
   let alert = "";
   const hm = iso => { const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? "" : (d.getMonth()+1) + "/" + d.getDate() + " ") + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
-  if(STATUS.loginSince) alert += '<div class="banner danger" role="alert">'+ICON.warn+'<div class="txt"><strong>메일 수집이 멈춰 있어요 · '+esc(hm(STATUS.loginSince))+'부터 그룹웨어 로그인 필요</strong>그룹웨어 로그인이 풀렸어요. ego 브라우저에서 다시 로그인하면 밀린 메일을 이어서 가져와요.</div><a class="act" href="'+esc(GW_HOME)+'" target="_blank" rel="noopener">그룹웨어 로그인 열기</a></div>';
+  // 수집기 탭을 빼앗긴 동안에는 로그인 상태를 확인할 수 없으므로(남은 로그인 표시는 낡은 것) 되찾기 안내를 먼저 보여 준다
+  if(STATUS.loginSince && !(STATUS.failSince && STATUS.failKind === "owned")) alert += '<div class="banner danger" role="alert">'+ICON.warn+'<div class="txt"><strong>메일 수집이 멈춰 있어요 · '+esc(hm(STATUS.loginSince))+'부터 그룹웨어 로그인 필요</strong>그룹웨어 로그인이 풀렸어요. ego 브라우저에서 다시 로그인하면 밀린 메일을 이어서 가져와요.</div><a class="act" href="'+esc(GW_HOME)+'" target="_blank" rel="noopener">그룹웨어 로그인 열기</a></div>';
   else if(STATUS.failSince) alert += '<div class="banner danger" role="alert">'+ICON.warn+'<div class="txt"><strong>메일 수집이 멈춰 있어요 · '+esc(hm(STATUS.failSince))+'부터</strong>'+(STATUS.failKind === "owned"
     ? (reclaimAsked() ? '되찾기를 요청했어요. 1분 안에 수집기가 탭을 되찾고 밀린 메일을 이어서 가져와요.' : 'ego lite 에서 수집기 탭을 직접 조작해서 수집기가 그 탭을 쓰지 못하고 있어요. 그 탭을 다 쓰셨으면 되찾기를 눌러 주세요.')
     : 'ego 브라우저가 켜져 있는지, PC가 절전 상태가 아닌지 확인해 주세요.')+'</div>'+
@@ -930,7 +960,10 @@ document.addEventListener("click", e => {
     render(); renderSeries(); renderMails();
     return;
   }
-  if(e.target.closest("[data-reclaim]")){ e.preventDefault(); reclaimClicked = true; store.set("gwmail.reclaimReq", new Date().toISOString()); render(); return; }
+  if(e.target.closest("[data-reclaim]")){ e.preventDefault(); reclaimClicked = true; store.set("gwmail.reclaimReq", new Date().toISOString()); render(); renderSettings(); return; }
+  if(e.target.closest("#setBtn")){ e.preventDefault(); renderSettings(); const d = document.getElementById("settings"); if(d.showModal) d.showModal(); else d.setAttribute("open", ""); return; }
+  const outside = e.target.id === "settings" && (r => e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)(e.target.getBoundingClientRect()); // 창 바깥(배경) 누름
+  if(e.target.closest("[data-setclose]") || outside){ const d = document.getElementById("settings"); if(d.close) d.close(); else d.removeAttribute("open"); return; }
   const ad = e.target.closest("[data-addtask]");
   if(ad){ // 메일을 바로 할 일로: 제목 그대로, 마감은 메일 받은 날짜 (한 메일에 하나만)
     e.preventDefault();
