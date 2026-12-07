@@ -398,16 +398,30 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .done-acc .body{padding:0}
 .done-acc .task{padding-left:var(--space-5);padding-right:var(--space-5)}
 .day{font-size:14px;line-height:22px;font-weight:700;color:var(--text-muted);margin:var(--space-6) 0 var(--space-2)}
-.mails summary{min-height:auto;padding:var(--space-4) var(--space-5);align-items:flex-start;gap:var(--space-4);font-weight:400}
-.mails .m-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-1)}
-.mails .m-head{display:flex;align-items:center;gap:var(--space-3);min-width:0}
+.mails summary{min-height:auto;padding:12px var(--space-5);align-items:flex-start;gap:var(--space-4);font-weight:400}
+.mails .m-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mails .m-head{display:flex;align-items:center;gap:var(--space-2);min-width:0}
 .mails .m-subj{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mails .m-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.mails .m-dot.danger{background:var(--danger)}.mails .m-dot.warning{background:var(--warning)}
+.mails details.low .m-subj{font-weight:500;color:var(--text-muted)}
+.mails .m-sub{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--space-3);min-width:0;padding-left:16px;font-size:14px;line-height:22px}
+.mails .m-sub .m-one{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mails .m-ser{color:var(--text-muted);opacity:1;font-size:13px}
+.mails .m-meta{display:flex;gap:0;flex:none;margin-left:auto;white-space:nowrap;color:var(--text-muted);font-size:13px;font-variant-numeric:tabular-nums}
+.mails .m-ic{display:inline-flex;align-items:center;gap:3px;padding:0;line-height:20px;white-space:nowrap}
+.mails .m-ic svg{flex:none}
+.mails .m-slot{display:inline-flex;justify-content:flex-end;width:38px}
+.mails .m-task{font-size:13px;line-height:20px;font-weight:700;padding:1px 8px;border-radius:var(--radius-full);background:var(--primary-subtle);color:var(--primary-subtle-text);white-space:nowrap}
+.mails .m-tags{padding-left:16px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mails .m-one{color:var(--text-muted)}
-.mails .m-tags{display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-1)}
-.mails .m-side{display:flex;align-items:center;gap:var(--space-2);flex:none;color:var(--text-muted);font-size:14px;line-height:22px;font-variant-numeric:tabular-nums;padding-top:var(--space-1)}
+.mails .m-tags{display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:2px}
+.mails .m-side{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-2);flex:none;min-width:136px;color:var(--text-muted);font-size:14px;line-height:22px;font-variant-numeric:tabular-nums;padding-top:2px}
 .mails summary>span[aria-hidden]{display:none}
 .mails .m-side .chev{display:inline-block;transition:transform var(--duration-base) var(--ease-out)}
 .mails details[open] .m-side .chev{transform:rotate(180deg)}
+@media (max-width:640px){.mails .m-slot{width:30px}.mails .m-side{min-width:96px}.mails .m-side .m-task{font-size:0}.mails .m-side .m-task::before{content:attr(data-n);font-size:12px}}
 .mails .body{color:var(--text);display:flex;flex-direction:column;gap:var(--space-3)}
 .mails .from{font-size:14px;line-height:22px;color:var(--text-muted)}
 .mails .blk h3{margin:0 0 var(--space-1);font-size:14px;line-height:22px;font-weight:700;color:var(--text-muted)}
@@ -864,18 +878,33 @@ function warnBlock(m, fl, wTitle){
     '<button type="button" class="btn secondary" data-flag="'+esc(m.id)+'" data-v="danger">위험으로 표시하기</button>'+reportBtn(m)+'</div>';
 }
 const LV = {high:['danger','중요'], mid:['warning','보통'], low:['','참고']};
+const MI = { // 목록용 작은 아이콘 (대화·관련 대화·첨부)
+  chat: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+  link: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  clip: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7L14 4.5a3.5 3.5 0 0 1 5 5L10.5 18a2 2 0 0 1-3-3L15 7.5"/></svg>'
+};
+// 요약이 제목을 거의 되풀이하면(낱말 70% 이상 겹침) 목록에서 요약을 생략한다
+function sameAsSubject(one, subj){
+  const words = t => String(t || "").toLowerCase().replace(/[^0-9a-z가-힣]+/g, " ").split(" ").filter(w => w.length >= 2);
+  const a = words(one), b = words(subj).join(" ");
+  if(!a.length) return true;
+  return a.filter(w => b.includes(w)).length / a.length >= 0.7;
+}
 function mailItem(m, prefix){
-  const [cls, txt] = LV[m.importance] || LV.mid;
+  // 목록 한 통 = 2줄: [중요도 점] 제목 · (할 일 배지) 시각 / 요약(+반복 메일 이름) · 대화·관련·첨부 아이콘 숫자
+  // 의심·보안 경고가 있을 때만 셋째 줄에 배지를 보여 준다
   const tags = [];
   const th = THREADS[m.id];
   const nTask = (m.tasks||[]).length + (customMap[m.id]||[]).length;
-  if(nTask) tags.push('<span class="tag">할 일 '+nTask+'</span>');
-  if(th) tags.push('<span class="tag">대화 '+th.length+'통</span>');
   const rel = RELATED[m.id] || [];
-  if(rel.length) tags.push('<span class="tag">관련 대화 '+rel.length+'</span>');
   const sN = m.series && m.series.name ? (SERIES_N[m.series.name] || 1) : 0;
-  if(sN) tags.push('<span class="tag">'+esc(m.series.name)+(m.series.issue ? ' · '+esc(m.series.issue) : '')+(sN > 1 ? ' · '+sN+'회차' : '')+'</span>');
-  if((m.attachments||[]).length) tags.push('<span class="tag">첨부 '+m.attachments.length+'</span>');
+  const nAtt = (m.attachments||[]).length;
+  const mi = (svg, n, label) => '<span class="m-ic" role="img" aria-label="'+label+'" title="'+label+'">'+svg+'<span aria-hidden="true">'+n+'</span></span>';
+  // 대화·링크·첨부는 늘 같은 자리(칸)에 둔다: 없는 칸도 비워 두어 줄마다 아이콘이 세로로 맞는다
+  const slots = [th ? mi(MI.chat, th.length, "대화 "+th.length+"통") : "", rel.length ? mi(MI.link, rel.length, "관련 대화 "+rel.length) : "", nAtt ? mi(MI.clip, nAtt, "첨부 "+nAtt) : ""];
+  const meta = slots.some(Boolean) ? slots.map((x) => '<span class="m-slot">'+x+'</span>').join("") : "";
+  const seriesTxt = sN ? esc(m.series.name)+(sN > 1 ? ' · '+sN+'회차' : '') : "";
+  const one = sameAsSubject(m.oneLine, m.subject) ? "" : esc(m.oneLine);
   const fl = flagOf(m), wTitle = m.warning ? m.warning.split(":")[0] : "";
   if(m.warning) tags.push(
     fl === "safe" ? '<span class="badge success"><span class="dot"></span>의심 해제</span>' :
@@ -889,10 +918,12 @@ function mailItem(m, prefix){
   const threadWarn = tw.map(x => '<div class="blk"><h3>대화 속 앞선 메일 · '+esc(md(x.date))+' '+esc(x.time)+' · '+esc((x.from||"").split("·")[0].trim())+'</h3></div>'+
     warnBlock(x, flagOf(x), x.warning.split(":")[0])).join("");
   const blk = (title, arr) => arr && arr.length ? '<div class="blk"><h3>'+title+'</h3><ul>'+arr.map(x => '<li>'+x+'</li>').join("")+'</ul></div>' : "";
-  return '<details id="'+esc((prefix || "")+m.id)+'"><summary>'+
-    '<span class="m-main"><span class="m-head"><span class="badge '+cls+'"><span class="dot"></span>'+txt+'</span><span class="m-subj">'+esc(m.subject)+'</span></span>'+
-    '<span class="m-one">'+esc(m.oneLine)+'</span>'+(tags.length?'<span class="m-tags">'+tags.join("")+'</span>':"")+'</span>'+
-    '<span class="m-side">'+(prefix ? esc(md(m.date))+' ' : '')+esc(m.time)+'<span class="chev" aria-hidden="true">⌄</span></span><span aria-hidden="true"></span>'+
+  const dot = m.importance === "high" ? '<span class="m-dot danger" aria-hidden="true"></span><span class="vh">중요</span>' : m.importance === "low" ? '<span class="m-dot none" aria-hidden="true"></span>' : '<span class="m-dot warning" aria-hidden="true"></span><span class="vh">보통</span>';
+  return '<details id="'+esc((prefix || "")+m.id)+'"'+(m.importance === "low" ? ' class="low"' : '')+'><summary>'+
+    '<span class="m-main"><span class="m-head">'+dot+'<span class="m-subj">'+esc(m.subject)+'</span></span>'+
+    ((one || seriesTxt || meta) ? '<span class="m-sub"><span class="m-one">'+one+(one && seriesTxt ? ' · ' : '')+(seriesTxt ? '<span class="m-ser">'+seriesTxt+'</span>' : '')+'</span>'+(meta ? '<span class="m-meta">'+meta+'</span>' : '')+'</span>' : '')+
+    (tags.length?'<span class="m-tags">'+tags.join("")+'</span>':"")+'</span>'+
+    '<span class="m-side">'+(nTask ? '<span class="m-task" data-n="'+nTask+'">할 일 '+nTask+'</span>' : '')+(prefix ? esc(md(m.date))+' ' : '')+esc(m.time)+'<span class="chev" aria-hidden="true">⌄</span></span><span aria-hidden="true"></span>'+
     '</summary><div class="body"><div class="from-row"><span class="from">보낸 사람 · '+esc(m.from)+'</span>'+
     '<span class="open-btns">'+(sN > 1 ? '<button type="button" class="btn ghost" data-series="'+esc(m.series.name)+'">회차 기록 보기 · '+sN+'회차</button>' : '')+
     ((customMap[m.id]||[]).length ? '<span class="badge success"><span class="dot"></span>할 일로 추가됨</span>' : '<button type="button" class="btn ghost" data-addtask="'+esc(m.id)+'">할 일로 추가</button>')+
