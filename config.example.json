@@ -10,5 +10,6 @@
     "example.com"
   ],
   "claudeModel": "claude-sonnet-5-5",
-  "egoPath": ""
+  "egoPath": "",
+  "replyIntro": "○○회사 홍길동 Pro 입니다."
 }

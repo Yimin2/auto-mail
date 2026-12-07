@@ -86,6 +86,7 @@ function ingest(rawFile, pendingFile) {
           quote: t.source.quote ? String(t.source.quote).slice(0, 200) : null, why: t.source.why ? String(t.source.why).slice(0, 300) : null } : null })),
         warning: m.warning || (riskOf.get(id) && riskOf.get(id).level === "high" ? "피싱 의심: " + riskOf.get(id).reasons.join(", ") : null), addedAt: now,
         threadNew: (m.threadNew || []).map((c) => String(c).slice(0, 120)).slice(0, 4),
+        reply: m.category !== "promo" && typeof m.reply === "string" && m.reply.trim() ? m.reply.trim().slice(0, 3000) : null, // 답장 초안 (평문, 줄바꿈 포함)
         // 본문에 인용된 이전 메일(받은편지함에 없는 내 답장 등) · 같은 대화로 이어지는 예전 메일 · 관련 있는 다른 대화
         quoted: (Array.isArray(m.quoted) ? m.quoted : []).filter((q) => q && /^\d{4}-\d{2}-\d{2}$/.test(String(q.date || ""))).slice(0, 6).map((q) => ({
           date: String(q.date), time: /^\d{2}:\d{2}$/.test(String(q.time || "")) ? String(q.time) : null, from: String(q.from || "").slice(0, 40), oneLine: String(q.oneLine || "").slice(0, 80) })),
@@ -336,6 +337,9 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .set-sec{display:flex;flex-direction:column;gap:var(--space-3)}
 .set-sec h4{margin:0;font-size:16px;line-height:24px;font-weight:700}
 .set-sec #setCollect{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2)}
+.reply{white-space:pre-wrap;background:var(--surface-muted,var(--bg));border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-4);line-height:26px}
+.reply-code{width:100%;min-height:120px;margin-top:var(--space-3);font-family:ui-monospace,monospace;font-size:13px}
+.reply-act{display:flex;align-items:center;gap:var(--space-3);margin-top:var(--space-3);flex-wrap:wrap}
 .set-sec .set-st{color:var(--text);line-height:28px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4);margin-bottom:var(--space-6)}
 .stats .card{padding:var(--space-5) var(--space-6);gap:var(--space-1)}
@@ -619,6 +623,40 @@ const localDay = iso => { const d = new Date(iso); return d.getFullYear()+"-"+pa
 // 대시보드 '수집기 되찾기' 버튼: 누른 시각을 남기면 수집기가 다음 실행(1분 안)에 읽고 탭을 되찾는다
 let reclaimClicked = false; // 저장이 막힌 환경에서도 누른 뒤 화면은 바로 바뀌게
 const reclaimAsked = () => { const r = store.get("gwmail.reclaimReq"); return reclaimClicked || !!(r && STATUS.failSince && r >= STATUS.failSince); };
+// 답장 초안 칸: 초안이 있으면 내용·복사·다시 만들기, 없으면 '초안 만들기' 버튼 (누른 시각을 남기면 수집기가 1분 안에 읽고 만든다)
+const draftReq = store.get("gwmail.draftReq") || {};
+const draftPending = m => !!draftReq[m.id] && (!m.replyAt || draftReq[m.id] > m.replyAt);
+function replyBlock(m){
+  if(m.category === "promo" || m.receipt) return "";
+  const wait = draftPending(m) ? '<p class="hint" aria-live="polite">초안을 만드는 중이에요. 1~2분 뒤 새로고침하면 보여요.</p>' : "";
+  if(!m.reply) return '<div class="blk"><h3>답장 초안</h3>'+(wait || '<div class="reply-act"><button type="button" class="btn ghost" data-draftreq="'+esc(m.id)+'">답장 초안 만들기</button><span class="hint">Claude 가 이 메일에 보낼 답장 초안을 써 줘요</span></div>')+'</div>';
+  return '<div class="blk"><h3>답장 초안</h3><div class="reply">'+esc(m.reply)+'</div>'+(wait ||
+    '<div class="reply-act"><button type="button" class="btn secondary" data-copyreply="'+esc(m.id)+'">복사</button><button type="button" class="btn ghost" data-draftreq="'+esc(m.id)+'">다시 만들기</button><span class="hint">복사하면 그룹웨어 편집기 형식(HTML)으로 붙여넣어져요</span></div>')+'</div>';
+}
+// 답장 초안 복사: 그룹웨어 편집기가 쓰는 형식(줄마다 맑은 고딕 12pt 문단, 빈 줄은 <br> 문단)의 HTML 로 만든다.
+// 서식 붙여넣기용(text/html)과 코드 붙여넣기용(text/plain, 같은 HTML 코드)을 함께 넣는다
+const REPLY_P = '<p style="font-size: 12pt; font-family: &quot;맑은 고딕&quot;; line-height: 19.2px; margin-top: 0px; margin-bottom: 0px;">';
+const replyHtml = text => String(text).replace(/\\r/g, "").split("\\n").map(l => REPLY_P + (l.trim() ? esc(l).replace(/^ +/, s => "&nbsp;".repeat(s.length)) : "<br>") + "</p>").join("\\n") + "\\n" + REPLY_P + "<br></p>";
+async function copyReply(text, btn){
+  const html = replyHtml(text);
+  // 1) 복사 이벤트로 서식(text/html)과 코드(text/plain)를 함께 넣기: 누른 순간 바로 실행돼 file:// 에서도 잘 된다
+  let ok = false;
+  const onCopy = e => { e.clipboardData.setData("text/html", html); e.clipboardData.setData("text/plain", html); e.preventDefault(); ok = true; };
+  document.addEventListener("copy", onCopy);
+  try { document.execCommand("copy"); } catch {}
+  document.removeEventListener("copy", onCopy);
+  // 2) 안 되면 클립보드 API
+  if(!ok) try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([html], { type: "text/plain" }) })]); ok = true; } catch {}
+  if(!ok) try { await navigator.clipboard.writeText(html); ok = true; } catch {}
+  const act = btn.closest(".reply-act");
+  if(ok){ btn.textContent = "복사됨"; setTimeout(() => { btn.textContent = "복사"; }, 2000); return; }
+  // 3) 브라우저가 막으면 코드를 보여 주고 선택해 둔다 (Ctrl+C 로 복사)
+  btn.textContent = "복사";
+  let ta = act.nextElementSibling;
+  if(!ta || ta.tagName !== "TEXTAREA"){ ta = document.createElement("textarea"); ta.className = "input reply-code"; ta.readOnly = true; ta.setAttribute("aria-label", "답장 초안 HTML 코드"); act.after(ta); }
+  ta.value = html; ta.focus(); ta.select();
+  act.querySelector(".hint").textContent = "자동 복사가 막혀 있어요. 아래 코드가 선택돼 있으니 Ctrl+C(⌘C)로 복사하세요.";
+}
 // 환경설정 > 메일 수집: 지금 상태와 '수집기 다시 돌리기' 버튼 (누르면 수집기가 1분 안에 탭을 되찾고 다시 돈다)
 function renderSettings(){
   const when = iso => { if(!iso) return "기록 없음"; const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? "오늘 " : (d.getMonth()+1) + "/" + d.getDate() + " ") + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
@@ -838,6 +876,7 @@ function mailItem(m, prefix){
     '<a class="btn secondary" href="'+esc(m.gwUrl || GW_HOME)+'" target="_blank" rel="noopener">'+(m.gwUrl ? "그룹웨어에서 열기" : "그룹웨어 열기")+'</a></span></div>'+
     (m.warning ? warnBlock(m, fl, wTitle) : riskList(m))+threadWarn+
     blk("할 일", (m.tasks||[]).concat(customOf(m)).map(t => t.custom ? esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+' <span class="hint">· 직접 추가</span>' : t.superseded ? '<s>'+esc(t.text)+'</s> <span class="badge"><span class="dot"></span>변경됨</span>'+(t.superseded.why ? '<br><span class="hint">'+esc(t.superseded.why)+'</span>' : "") : esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+(t.kind === "watch" && !mineMap[t.id] ? ' · 지켜볼 일(담당 '+esc(t.owner || "미정")+')' : '')+'<br>'+srcInfo(t.source))) +
+    replyBlock(m) +
     ((m.threadNew||[]).length ? '<div class="blk"><h3>이번 답장에서 새로 나온 내용</h3><ul class="t-new">'+m.threadNew.map(x => '<li>'+esc(x)+'</li>').join("")+'</ul></div>' : '') +
     blk("핵심 내용", (m.points||[]).map(esc)) +
     (th ? '<div class="blk"><h3>대화 흐름 · '+th.length+'통</h3><ol class="t-flow">'+th.map((it, i) =>
@@ -960,6 +999,10 @@ document.addEventListener("click", e => {
     render(); renderSeries(); renderMails();
     return;
   }
+  const dq = e.target.closest("[data-draftreq]");
+  if(dq){ e.preventDefault(); draftReq[dq.dataset.draftreq] = new Date().toISOString(); store.set("gwmail.draftReq", draftReq); const blk = dq.closest(".blk"); const act = dq.closest(".reply-act"); if(act) act.outerHTML = '<p class="hint" aria-live="polite">요청했어요. 1~2분 뒤 새로고침하면 초안이 보여요.</p>'; return; }
+  const cr = e.target.closest("[data-copyreply]");
+  if(cr){ e.preventDefault(); const m = MAILS.find(x => x.id === cr.dataset.copyreply); if(m && m.reply) copyReply(m.reply, cr); return; }
   if(e.target.closest("[data-reclaim]")){ e.preventDefault(); reclaimClicked = true; store.set("gwmail.reclaimReq", new Date().toISOString()); render(); renderSettings(); return; }
   if(e.target.closest("#setBtn")){ e.preventDefault(); renderSettings(); const d = document.getElementById("settings"); if(d.showModal) d.showModal(); else d.setAttribute("open", ""); return; }
   const outside = e.target.id === "settings" && (r => e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)(e.target.getBoundingClientRect()); // 창 바깥(배경) 누름
@@ -1073,6 +1116,15 @@ setInterval(() => {
   console.log("rendered " + mails.length);
 }
 
+// 답장 초안 저장: { [메일id]: 초안 } 파일을 받아 data/mails.json 에 넣는다 (run.mjs --draft · 대시보드 '초안 만들기')
+function setReply(file) {
+  const upd = readJson(file, {}), arr = readJson(DATA, []);
+  let n = 0;
+  for (const m of arr) if (typeof upd[m.id] === "string" && upd[m.id].trim()) { m.reply = upd[m.id].trim().slice(0, 3000); m.replyAt = new Date().toISOString(); n++; }
+  if (n) { fs.writeFileSync(DATA + ".tmp", JSON.stringify(arr, null, 1), "utf8"); fs.renameSync(DATA + ".tmp", DATA); }
+  console.log("reply " + n);
+}
+
 const [, , cmd, a1, a2] = process.argv;
 if (cmd === "ingest") { ingest(a1, a2); render(); }
 else if (cmd === "brief") brief();
@@ -1081,4 +1133,5 @@ else if (cmd === "ingest-receipts") ingestReceipts(a1);
 else if (cmd === "thread-context") threadContext(a1);
 else if (cmd === "sender-context") senderContext(a1);
 else if (cmd === "recent-context") recentContext();
+else if (cmd === "set-reply") { setReply(a1); render(); }
 else render();

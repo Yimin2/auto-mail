@@ -203,5 +203,14 @@ try {
 }
 if (result.loginRequired || diag.revived) { diag.session = await sessionInfo(); diag.page = await where(); }
 result.diag = diag;
+// 대시보드 '답장 초안 만들기' 요청 읽기 ({ 메일id: 누른 시각 }) · run.mjs 가 보고 초안을 만든다
+try {
+  const { pathToFileURL } = await import("node:url");
+  const dp = await task.newPage();
+  try {
+    await dp.goto(pathToFileURL(`${ROOT}/dashboard.html`).href, { timeout: 15000 });
+    result.draftReq = await dp.evaluate(() => { try { return JSON.parse(localStorage.getItem("gwmail.draftReq") || "{}") || {}; } catch { return {}; } });
+  } finally { try { await dp.close(); } catch {} }
+} catch {}
 await fs.writeFile(`${ROOT}/last-result.json`, JSON.stringify(result), "utf8");
 console.log("RESULT_JSON=" + JSON.stringify(result));
