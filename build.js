@@ -335,11 +335,17 @@ dialog.settings{margin:auto;color:var(--text)}
 dialog.settings:not([open]){display:none}
 dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .set-sec{display:flex;flex-direction:column;gap:var(--space-3)}
-.set-sec+.set-sec{border-top:1px solid var(--border);padding-top:var(--space-5)}
 .set-row{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}
 .set-row .set-meta{font-size:15px;line-height:24px;color:var(--text-muted)}
-.set-sec .set-row .btn.outline:last-child:not(:first-child){margin-left:auto}
 .set-sec a.btn{text-decoration:none}
+.collect-card{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-3) var(--space-3) var(--space-4);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-subtle)}
+.collect-card .cdot{width:10px;height:10px;border-radius:50%;background:var(--success);flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--success) 18%,transparent)}
+.collect-card .ctext{display:flex;flex-direction:column;min-width:0;flex:1}
+.collect-card .ctext strong{font-size:15px;line-height:22px;font-weight:700}
+.collect-card .ctext span{font-size:14px;line-height:20px;color:var(--text-muted)}
+.collect-card .csm{height:36px;padding:0 var(--space-3);font-size:14px;flex:none}
+.collect-card.stopped{border-color:var(--danger-border);background:var(--danger-subtle)}
+.collect-card.stopped .cdot{background:var(--danger);box-shadow:0 0 0 4px color-mix(in srgb,var(--danger) 18%,transparent)}
 .set-why{margin:0;font-size:15px;line-height:24px;color:var(--text)}
 .set-sec h4{margin:0;font-size:16px;line-height:24px;font-weight:700}
 .set-sec #setCollect{display:flex;flex-direction:column;align-items:stretch;gap:var(--space-3)}
@@ -568,7 +574,7 @@ function render() {
     <button type="button" class="btn ghost icon" id="setBtn" aria-label="환경설정" aria-haspopup="dialog" title="환경설정"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
   <dialog class="modal settings" id="settings" aria-labelledby="setTitle"><h3 id="setTitle">환경설정</h3>
     <section class="set-sec"><h4>메일 수집</h4><div id="setCollect"></div></section>
-    <section class="set-sec"><h4>토큰 사용량</h4><div class="set-row"><span class="set-meta">요약·답장 초안에 쓴 토큰과 절감 전후 비교</span><a class="btn outline" href="tokens.html">보기</a></div></section>
+    <section class="set-sec"><h4>토큰 사용량</h4><p class="hint">요약·답장 초안에 쓴 Claude 토큰을 날짜별로 보고, 절감 적용 전과 비교해요.</p><a class="btn secondary" href="tokens.html">토큰 사용량 보기</a></section>
     <div class="actions"><button type="button" class="btn secondary" data-setclose>닫기</button></div></dialog>
   <span class="search search-bar" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
     <input id="q" class="input" type="search" placeholder="제목, 보낸 사람, 할 일, 내용으로 찾기 (Ctrl+F)" aria-label="메일 검색" autocomplete="off">
@@ -673,20 +679,21 @@ async function copyReply(text, btn){
 function renderSettings(){
   const when = iso => { if(!iso) return "기록 없음"; const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? "오늘 " : (d.getMonth()+1) + "/" + d.getDate() + " ") + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
   const owned = STATUS.failSince && STATUS.failKind === "owned";
-  // 상태 한 줄: 배지 + 언제부터/마지막 수집, 멈췄을 때만 이유를 한 줄 더
-  const since = owned || !STATUS.loginSince ? STATUS.failSince : STATUS.loginSince;
   const stopped = !!(STATUS.failSince || STATUS.loginSince);
+  const since = owned || !STATUS.loginSince ? STATUS.failSince : STATUS.loginSince;
   const why = owned ? "ego lite 에서 수집기 탭을 직접 조작해서 수집기가 쓰지 못하고 있어요."
     : STATUS.loginSince ? "그룹웨어 로그인이 풀렸어요. 다시 로그인하면 이어서 가져와요."
-    : STATUS.failSince ? "ego 브라우저가 켜져 있는지 확인해 주세요." : "";
-  const head = '<div class="set-row">' + (stopped ? '<span class="badge danger"><span class="dot"></span>멈춤</span><span class="set-meta">' + esc(when(since)) + '부터</span>'
-    : '<span class="badge success"><span class="dot"></span>정상</span><span class="set-meta">마지막 수집 ' + esc(when(STATUS.lastOk)) + ' · 1분마다 확인</span>') + '</div>';
-  const act = reclaimAsked()
-    ? '<p class="hint" aria-live="polite">요청했어요. 1분 안에 수집기가 탭을 되찾고 다시 돌아요.</p>'
-    : '<div class="set-row"><button type="button" class="btn ' + (stopped ? 'primary' : 'outline') + '" data-reclaim>수집기 다시 돌리기</button>' +
-      (STATUS.loginSince && !owned ? '<a class="btn secondary" href="' + esc(GW_HOME) + '" target="_blank" rel="noopener">그룹웨어 로그인 열기</a>' : '') +
-      '</div><p class="hint">' + (stopped ? '누르면 수집기가 탭을 되찾아 1분 안에 다시 돌아요.' : '수집이 멈췄을 때만 눌러 주세요.') + '</p>';
-  document.getElementById("setCollect").innerHTML = head + (why ? '<p class="set-why">' + esc(why) + '</p>' : '') + act;
+    : "ego 브라우저가 켜져 있는지 확인해 주세요.";
+  const asked = reclaimAsked();
+  // 평소: 상태 카드 한 줄(점·상태·마지막 수집 + 작은 '다시 돌리기'). 멈춤: 빨간 카드에 이유, 아래에 큰 버튼
+  const card = '<div class="collect-card' + (stopped ? ' stopped' : '') + '"><span class="cdot" aria-hidden="true"></span><div class="ctext">' +
+    (stopped ? '<strong>수집 멈춤 · ' + esc(when(since)) + '부터</strong><span>' + esc(why) + '</span>'
+             : '<strong>정상 수집 중 · 1분마다</strong><span>마지막 수집 ' + esc(when(STATUS.lastOk)) + '</span>') + '</div>' +
+    (!stopped && !asked ? '<button type="button" class="btn ghost csm" data-reclaim title="수집이 멈췄을 때 누르면 수집기가 탭을 되찾아 다시 돌아요">다시 돌리기</button>' : '') + '</div>';
+  const below = asked ? '<p class="hint" aria-live="polite">요청했어요. 1분 안에 수집기가 탭을 되찾고 다시 돌아요.</p>'
+    : stopped ? '<div class="set-row"><button type="button" class="btn primary" data-reclaim>수집기 다시 돌리기</button>' +
+        (STATUS.loginSince && !owned ? '<a class="btn secondary" href="' + esc(GW_HOME) + '" target="_blank" rel="noopener">그룹웨어 로그인 열기</a>' : '') + '</div>' : '';
+  document.getElementById("setCollect").innerHTML = card + below;
 }
 const flagOf = m => (m.warning && flagMap[m.id]) ? flagMap[m.id].v : null;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
