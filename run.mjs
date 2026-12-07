@@ -346,7 +346,7 @@ function recordUsage(kind, mails, meta, extra = {}) {
 // ---------- 답장 초안 만들기 (명령 --draft <메일id...> 또는 대시보드 '초안 만들기' 버튼) ----------
 // 요약 때 초안이 안 생긴 메일도 원할 때 만든다. 메일 1통에 Claude 를 한 번 부른다(도구 없음, 기본 지시문 없음).
 const LEAN_ARGS = () => [...(CFG.claudeModel ? ["--model", CFG.claudeModel] : []), "--strict-mcp-config", "--disable-slash-commands", "--output-format", "json", "--no-session-persistence"];
-async function makeDrafts(ids) {
+async function makeDrafts(ids, notes = {}) {
   const claude = claudePath();
   if (!claude) { log("Claude CLI 없음 - 초안 건너뜀"); return 0; }
   const mails = new Map([].concat(readJson(P("data/mails.json"), [])).map((m) => [m.id, m]));
@@ -362,14 +362,16 @@ async function makeDrafts(ids) {
     let md = ""; try { md = fs.readFileSync(path.join(m.dir || "", "mail.md"), "utf8").trim(); } catch {}
     const info = [`제목: ${m.subject}`, `보낸 사람: ${m.from}`, `받은 날짜: ${m.date} ${m.time || ""}`, `한 줄 요약: ${m.oneLine || ""}`,
       ...(m.points || []).map((p) => `- ${p}`), ...(m.tasks || []).map((t) => `할 일: ${t.text}`)].join("\n");
-    const prompt = `${template}\n정리된 내용:\n${info}\n\n받은 메일:\n${md || "(원문이 지워져 정리된 내용만 있음)"}`;
+    const note = String(notes[id] || "").trim().slice(0, 300);
+    const extra = note ? `\n\n추가 요청(사용자가 대시보드에 적은 것, 메일 내용보다 우선하되 위 규칙은 지켜라): ${note}` + (m.reply ? `\n\n이전 초안(이걸 고쳐 써라):\n${m.reply}` : "") : "";
+    const prompt = `${template}\n정리된 내용:\n${info}\n\n받은 메일:\n${md || "(원문이 지워져 정리된 내용만 있음)"}${extra}`;
     touchLock();
     const r = await run(claude, ["-p", "--system-prompt", "너는 업무 메일 답장 초안을 쓰는 도우미다. 초안 본문만 출력한다.", "--tools", "", ...LEAN_ARGS()],
       { cwd: INBOX, input: prompt, timeoutSec: CLAUDE_TIMEOUT_SEC, errFile: P("claude.err") });
     let meta = null; try { meta = JSON.parse(r.out || ""); } catch {}
     const text = meta && !meta.is_error ? String(meta.result || "").replace(/```[a-z]*\n?|```/g, "").trim() : "";
     recordUsage("draft", 1, meta);
-    if (meta && meta.usage) { const u = meta.usage; log(`초안 토큰: 입력 ${(u.input_tokens || 0) + (u.cache_creation_input_tokens || 0)} + 캐시 ${u.cache_read_input_tokens || 0} · 출력 ${u.output_tokens || 0} | ${m.subject}`); }
+    if (meta && meta.usage) { const u = meta.usage; log(`초안 토큰${note ? "(추가 요청)" : ""}: 입력 ${(u.input_tokens || 0) + (u.cache_creation_input_tokens || 0)} + 캐시 ${u.cache_read_input_tokens || 0} · 출력 ${u.output_tokens || 0} | ${m.subject}`); }
     if (!text) { log(`초안 만들기 실패(exit ${r.code}): ${m.subject}`); continue; }
     out[id] = text;
   }
@@ -382,13 +384,14 @@ async function draftsRequested(req) {
   if (!req || typeof req !== "object") return;
   const mails = new Map([].concat(readJson(P("data/mails.json"), [])).map((m) => [m.id, m]));
   const triedFile = P("data/draft-tried.json"), tried = readJson(triedFile, {}); // 실패한 요청을 매분 다시 부르지 않게
-  const ids = Object.entries(req).filter(([id, at]) => { const m = mails.get(id); return m && at && tried[id] !== at && (!m.replyAt || new Date(at) > new Date(m.replyAt)); }).map(([id]) => id).slice(0, 5);
+  const atOf = (v) => (v && typeof v === "object" ? v.at : v); // 요청 값: { at, note } (예전 기록은 시각 문자열)
+  const ids = Object.entries(req).filter(([id, v]) => { const m = mails.get(id), at = atOf(v); return m && at && tried[id] !== at && (!m.replyAt || new Date(at) > new Date(m.replyAt)); }).map(([id]) => id).slice(0, 5);
   if (!ids.length) return;
   log(`대시보드에서 초안 요청 ${ids.length}통`);
-  for (const id of ids) tried[id] = req[id];
+  for (const id of ids) tried[id] = atOf(req[id]);
   saveJson(triedFile, tried);
-  const n = await makeDrafts(ids);
-  if (n) notify(`답장 초안 ${n}통을 만들었어요`, "대시보드를 새로고침하면 메일 상세에서 볼 수 있어요.", DASHBOARD);
+  const n = await makeDrafts(ids, Object.fromEntries(ids.map((id) => [id, req[id] && typeof req[id] === "object" ? req[id].note : ""])));
+  if (n) notify(`답장 초안 ${n}통을 만들었어요`, "열어 둔 대시보드에 곧 나타나요. 메일 상세의 답장 초안 칸에서 볼 수 있어요.", DASHBOARD);
 }
 
 // ---------- 2) 요약 (새 메일이 있을 때만, 5통씩, 연속 실패 시 쉬기) ----------
@@ -561,11 +564,12 @@ if (argv.includes("--reclaim")) { // 수집기 공간 되찾기: 사용자가 �
   process.exit(r && r.ok ? 0 : 1);
 }
 if (argv[0] === "--draft") { // 답장 초안 만들기: node run.mjs --draft <메일id> [메일id...] (돌고 있는 실행이 끝나면 시작)
-  const ids = argv.slice(1).filter((x) => !x.startsWith("--"));
+  const ni = argv.indexOf("--note"), cliNote = ni > 0 ? argv[ni + 1] || "" : ""; // --note "더 짧게" : 추가 요청
+  const ids = argv.slice(1).filter((x, i) => !x.startsWith("--") && !(ni > 0 && i + 1 === ni + 1));
   if (!ids.length) { console.log("사용법: node run.mjs --draft <메일id> [메일id...]"); process.exit(1); }
   for (let i = 0; i < 120; i++) { const l = readJson(LOCK, null); let alive = false; try { if (l) { process.kill(l.pid, 0); alive = true; } } catch {} if (!alive) break; await new Promise((r) => setTimeout(r, 2000)); }
   touchLock();
-  try { const n = await makeDrafts(ids); console.log(`초안 ${n}/${ids.length}통`); }
+  try { const n = await makeDrafts(ids, Object.fromEntries(ids.map((id) => [id, cliNote]))); console.log(`초안 ${n}/${ids.length}통`); }
   finally { const cur = readJson(LOCK, null); if (cur && cur.pid === process.pid) rm(LOCK); }
   process.exit(0);
 }

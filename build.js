@@ -335,10 +335,17 @@ dialog.settings{margin:auto;color:var(--text)}
 dialog.settings:not([open]){display:none}
 dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .set-sec{display:flex;flex-direction:column;gap:var(--space-3)}
+.set-sec+.set-sec{border-top:1px solid var(--border);padding-top:var(--space-5)}
+.set-row{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}
+.set-row .set-meta{font-size:15px;line-height:24px;color:var(--text-muted)}
+.set-sec .set-row .btn.outline:last-child:not(:first-child){margin-left:auto}
+.set-sec a.btn{text-decoration:none}
+.set-why{margin:0;font-size:15px;line-height:24px;color:var(--text)}
 .set-sec h4{margin:0;font-size:16px;line-height:24px;font-weight:700}
-.set-sec #setCollect{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2)}
+.set-sec #setCollect{display:flex;flex-direction:column;align-items:stretch;gap:var(--space-3)}
 .reply{white-space:pre-wrap;background:var(--surface-muted,var(--bg));border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-4);line-height:26px}
 .reply-code{width:100%;min-height:120px;margin-top:var(--space-3);font-family:ui-monospace,monospace;font-size:13px}
+.reply-note{flex:1 1 240px;min-width:0}
 .reply-act{display:flex;align-items:center;gap:var(--space-3);margin-top:var(--space-3);flex-wrap:wrap}
 .set-sec .set-st{color:var(--text);line-height:28px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4);margin-bottom:var(--space-6)}
@@ -561,6 +568,7 @@ function render() {
     <button type="button" class="btn ghost icon" id="setBtn" aria-label="환경설정" aria-haspopup="dialog" title="환경설정"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
   <dialog class="modal settings" id="settings" aria-labelledby="setTitle"><h3 id="setTitle">환경설정</h3>
     <section class="set-sec"><h4>메일 수집</h4><div id="setCollect"></div></section>
+    <section class="set-sec"><h4>토큰 사용량</h4><div class="set-row"><span class="set-meta">요약·답장 초안에 쓴 토큰과 절감 전후 비교</span><a class="btn outline" href="tokens.html">보기</a></div></section>
     <div class="actions"><button type="button" class="btn secondary" data-setclose>닫기</button></div></dialog>
   <span class="search search-bar" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
     <input id="q" class="input" type="search" placeholder="제목, 보낸 사람, 할 일, 내용으로 찾기 (Ctrl+F)" aria-label="메일 검색" autocomplete="off">
@@ -625,13 +633,17 @@ let reclaimClicked = false; // 저장이 막힌 환경에서도 누른 뒤 화�
 const reclaimAsked = () => { const r = store.get("gwmail.reclaimReq"); return reclaimClicked || !!(r && STATUS.failSince && r >= STATUS.failSince); };
 // 답장 초안 칸: 초안이 있으면 내용·복사·다시 만들기, 없으면 '초안 만들기' 버튼 (누른 시각을 남기면 수집기가 1분 안에 읽고 만든다)
 const draftReq = store.get("gwmail.draftReq") || {};
-const draftPending = m => !!draftReq[m.id] && (!m.replyAt || draftReq[m.id] > m.replyAt);
+const reqAt = v => v && typeof v === "object" ? v.at : v; // 요청 값: { at, note } (예전 기록은 시각 문자열)
+const draftPending = m => !!reqAt(draftReq[m.id]) && (!m.replyAt || reqAt(draftReq[m.id]) > m.replyAt);
 function replyBlock(m){
   if(m.category === "promo" || m.receipt) return "";
-  const wait = draftPending(m) ? '<p class="hint" aria-live="polite">초안을 만드는 중이에요. 1~2분 뒤 새로고침하면 보여요.</p>' : "";
-  if(!m.reply) return '<div class="blk"><h3>답장 초안</h3>'+(wait || '<div class="reply-act"><button type="button" class="btn ghost" data-draftreq="'+esc(m.id)+'">답장 초안 만들기</button><span class="hint">Claude 가 이 메일에 보낼 답장 초안을 써 줘요</span></div>')+'</div>';
+  const wait = draftPending(m) ? '<p class="hint" aria-live="polite">초안을 만드는 중이에요. 1~2분 안에 여기에 바로 나타나요.</p>' : "";
+  // 추가 요청 칸: "더 짧게", "일정은 12/10로 안내" 처럼 원하는 점을 적으면 초안에 반영 (비워 두면 그대로)
+  const note = '<input class="input reply-note" maxlength="300" placeholder="추가 요청(선택) · 예: 더 짧게, 일정은 12/10로 안내" aria-label="답장 초안 추가 요청">';
+  if(!m.reply) return '<div class="blk"><h3>답장 초안</h3>'+(wait || '<div class="reply-act">'+note+'<button type="button" class="btn ghost" data-draftreq="'+esc(m.id)+'">답장 초안 만들기</button></div><p class="hint">Claude 가 이 메일에 보낼 답장 초안을 써 줘요</p>')+'</div>';
   return '<div class="blk"><h3>답장 초안</h3><div class="reply">'+esc(m.reply)+'</div>'+(wait ||
-    '<div class="reply-act"><button type="button" class="btn secondary" data-copyreply="'+esc(m.id)+'">복사</button><button type="button" class="btn ghost" data-draftreq="'+esc(m.id)+'">다시 만들기</button><span class="hint">복사하면 그룹웨어 편집기 형식(HTML)으로 붙여넣어져요</span></div>')+'</div>';
+    '<div class="reply-act"><button type="button" class="btn secondary" data-copyreply="'+esc(m.id)+'">복사</button><span class="hint">그룹웨어 편집기 형식(HTML)으로 붙여넣어져요</span></div>'+
+    '<div class="reply-act">'+note+'<button type="button" class="btn ghost" data-draftreq="'+esc(m.id)+'">다시 만들기</button></div>')+'</div>';
 }
 // 답장 초안 복사: 그룹웨어 편집기가 쓰는 형식(줄마다 맑은 고딕 12pt 문단, 빈 줄은 <br> 문단)의 HTML 로 만든다.
 // 서식 붙여넣기용(text/html)과 코드 붙여넣기용(text/plain, 같은 HTML 코드)을 함께 넣는다
@@ -661,16 +673,20 @@ async function copyReply(text, btn){
 function renderSettings(){
   const when = iso => { if(!iso) return "기록 없음"; const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? "오늘 " : (d.getMonth()+1) + "/" + d.getDate() + " ") + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
   const owned = STATUS.failSince && STATUS.failKind === "owned";
-  let st;
-  if(owned) st = '<span class="badge danger"><span class="dot"></span>멈춤</span> ' + esc(when(STATUS.failSince)) + '부터 · 수집기 탭을 ego lite 에서 직접 조작해서 쓰지 못하고 있어요';
-  else if(STATUS.loginSince) st = '<span class="badge danger"><span class="dot"></span>멈춤</span> ' + esc(when(STATUS.loginSince)) + '부터 · 그룹웨어 로그인이 필요해요';
-  else if(STATUS.failSince) st = '<span class="badge danger"><span class="dot"></span>멈춤</span> ' + esc(when(STATUS.failSince)) + '부터 · ego 브라우저가 켜져 있는지 확인해 주세요';
-  else st = '<span class="badge success"><span class="dot"></span>정상</span> 1분마다 새 메일을 가져와요';
-  const btn = reclaimAsked()
+  // 상태 한 줄: 배지 + 언제부터/마지막 수집, 멈췄을 때만 이유를 한 줄 더
+  const since = owned || !STATUS.loginSince ? STATUS.failSince : STATUS.loginSince;
+  const stopped = !!(STATUS.failSince || STATUS.loginSince);
+  const why = owned ? "ego lite 에서 수집기 탭을 직접 조작해서 수집기가 쓰지 못하고 있어요."
+    : STATUS.loginSince ? "그룹웨어 로그인이 풀렸어요. 다시 로그인하면 이어서 가져와요."
+    : STATUS.failSince ? "ego 브라우저가 켜져 있는지 확인해 주세요." : "";
+  const head = '<div class="set-row">' + (stopped ? '<span class="badge danger"><span class="dot"></span>멈춤</span><span class="set-meta">' + esc(when(since)) + '부터</span>'
+    : '<span class="badge success"><span class="dot"></span>정상</span><span class="set-meta">마지막 수집 ' + esc(when(STATUS.lastOk)) + ' · 1분마다 확인</span>') + '</div>';
+  const act = reclaimAsked()
     ? '<p class="hint" aria-live="polite">요청했어요. 1분 안에 수집기가 탭을 되찾고 다시 돌아요.</p>'
-    : '<button type="button" class="btn primary" data-reclaim>수집기 다시 돌리기</button><p class="hint">수집이 멈췄을 때 누르세요. 수집기가 ego lite 의 수집기 탭을 되찾아 1분 안에 다시 돌아요.</p>';
-  document.getElementById("setCollect").innerHTML = '<p class="set-st">' + st + '</p><p class="hint">마지막 수집 ' + esc(when(STATUS.lastOk)) + '</p>' + btn +
-    (STATUS.loginSince && !owned ? '<a class="btn secondary" href="' + esc(GW_HOME) + '" target="_blank" rel="noopener">그룹웨어 로그인 열기</a>' : '');
+    : '<div class="set-row"><button type="button" class="btn ' + (stopped ? 'primary' : 'outline') + '" data-reclaim>수집기 다시 돌리기</button>' +
+      (STATUS.loginSince && !owned ? '<a class="btn secondary" href="' + esc(GW_HOME) + '" target="_blank" rel="noopener">그룹웨어 로그인 열기</a>' : '') +
+      '</div><p class="hint">' + (stopped ? '누르면 수집기가 탭을 되찾아 1분 안에 다시 돌아요.' : '수집이 멈췄을 때만 눌러 주세요.') + '</p>';
+  document.getElementById("setCollect").innerHTML = head + (why ? '<p class="set-why">' + esc(why) + '</p>' : '') + act;
 }
 const flagOf = m => (m.warning && flagMap[m.id]) ? flagMap[m.id].v : null;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -1000,7 +1016,9 @@ document.addEventListener("click", e => {
     return;
   }
   const dq = e.target.closest("[data-draftreq]");
-  if(dq){ e.preventDefault(); draftReq[dq.dataset.draftreq] = new Date().toISOString(); store.set("gwmail.draftReq", draftReq); const blk = dq.closest(".blk"); const act = dq.closest(".reply-act"); if(act) act.outerHTML = '<p class="hint" aria-live="polite">요청했어요. 1~2분 뒤 새로고침하면 초안이 보여요.</p>'; return; }
+  if(dq){ e.preventDefault(); const act = dq.closest(".reply-act"); const inp = act && act.querySelector(".reply-note"); const note = inp ? inp.value.trim().slice(0, 300) : "";
+    draftReq[dq.dataset.draftreq] = { at: new Date().toISOString(), note }; store.set("gwmail.draftReq", draftReq);
+    if(act) act.outerHTML = '<p class="hint" aria-live="polite">요청했어요'+(note ? ' (추가 요청: '+esc(note)+')' : '')+'. 1~2분 안에 여기에 바로 나타나요.</p>'; return; }
   const cr = e.target.closest("[data-copyreply]");
   if(cr){ e.preventDefault(); const m = MAILS.find(x => x.id === cr.dataset.copyreply); if(m && m.reply) copyReply(m.reply, cr); return; }
   if(e.target.closest("[data-reclaim]")){ e.preventDefault(); reclaimClicked = true; store.set("gwmail.reclaimReq", new Date().toISOString()); render(); renderSettings(); return; }
@@ -1105,15 +1123,134 @@ document.querySelector(".ptabs").addEventListener("keydown", e => { // 좌우 �
 wide.addEventListener("change", renderTabs);
 render(); renderSeries(); renderMails();
 setTab(store.get("gwmail.tab") || "tasks", true);
-// 열어 둔 대시보드는 5분마다 새로 읽어요. 검색 중이거나, 펼쳐 둔 메일·묶음이 있거나, 입력 중이면 다음 번으로 미뤄요.
+// 자동 새로 읽기: 수집기가 새 메일을 받으면 dashboard.html 을 다시 만든다. 열어 둔 화면은 2분마다(초안을 기다리는 동안은 30초마다)
+// 새로 읽고, 다른 창에 있다가 돌아오면 바로 새로 읽는다. 펼쳐 둔 메일·검색어·스크롤 위치는 그대로 되살린다.
+// 입력 칸에 글을 쓰는 중이거나 환경설정 창이 열려 있으면 다음 번으로 미룬다.
+try {
+  const keep = JSON.parse(sessionStorage.getItem("gwmail.keep") || "null"); sessionStorage.removeItem("gwmail.keep");
+  if(keep){
+    if(keep.q){ const q = document.getElementById("q"); q.value = keep.q; q.dispatchEvent(new Event("input")); }
+    for(const id of keep.open || []){ const d = document.getElementById(id); if(d) d.open = true; }
+    window.scrollTo(0, keep.y || 0);
+  }
+} catch {}
+const loadedAt = Date.now();
+function reloadKeep(){
+  if(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.value) return false;
+  if(document.querySelector("dialog[open]")) return false;
+  try { sessionStorage.setItem("gwmail.keep", JSON.stringify({ open: [...document.querySelectorAll("details[open][id]")].map(d => d.id), y: window.scrollY, q: document.getElementById("q").value })); } catch {}
+  location.reload(); return true;
+}
+const draftWaiting = () => MAILS.some(m => draftPending(m) && Date.now() - new Date(reqAt(draftReq[m.id])).getTime() < 5 * 60000);
 setInterval(() => {
-  const busy = document.getElementById("q").value.trim() ||
-    document.querySelector("#mails details[open], #series details[open], #searchList details[open]") ||
-    (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName));
-  if (!busy) location.reload();
-}, 5 * 60 * 1000);
+  if(document.hidden) return;
+  const age = Date.now() - loadedAt;
+  if(age >= 2 * 60000 || (draftWaiting() && age >= 30000)) reloadKeep();
+}, 15 * 1000);
+document.addEventListener("visibilitychange", () => { if(!document.hidden && Date.now() - loadedAt >= 60000) reloadKeep(); });
 </script></body></html>`, "utf8");
+  renderTokens(ds, fontHref); // 환경설정 > 토큰 사용량 페이지
   console.log("rendered " + mails.length);
+}
+
+// 토큰 사용량 페이지(tokens.html): data/token-usage.jsonl 을 모아 적용 전·후 비교, 날짜별 막대, 최근 호출을 보여 준다
+function renderTokens(ds, fontHref) {
+  let rows = [];
+  try { rows = fs.readFileSync(`${ROOT}/data/token-usage.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch {}
+  const tot = (r) => (r.input || 0) + (r.cacheWrite || 0) + (r.cacheRead || 0) + (r.output || 0);
+  const fmt = (n) => Math.round(n).toLocaleString("ko-KR");
+  const short = (n) => n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "") + "만" : fmt(n);
+  const kday = (iso) => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+  const today = kday(new Date().toISOString());
+  const weekAgo = kday(new Date(Date.now() - 6 * 86400e3).toISOString());
+  const sumOf = (arr) => arr.reduce((s, r) => s + tot(r), 0);
+  const leanStart = rows.filter((r) => r.mode === "lean").map((r) => r.at).sort()[0] || null;
+  // 묶음 비교
+  const grp = (mode, kind) => { const a = rows.filter((r) => r.mode === mode && r.kind === kind); const mails = a.reduce((s, r) => s + (r.mails || 0), 0);
+    return { n: a.length, mails, perCall: a.length ? sumOf(a) / a.length : 0, perMail: mails ? sumOf(a) / mails : 0,
+      inp: a.length ? a.reduce((s, r) => s + (r.input || 0) + (r.cacheWrite || 0), 0) / a.length : 0, read: a.length ? a.reduce((s, r) => s + (r.cacheRead || 0), 0) / a.length : 0,
+      out: a.length ? a.reduce((s, r) => s + (r.output || 0), 0) / a.length : 0, turns: a.length ? a.reduce((s, r) => s + (r.turns || 0), 0) / a.length : 0 }; };
+  const before = grp("before", "summary"), after = grp("lean", "summary"), draft = grp("lean", "draft");
+  const cut = before.perCall && after.n ? Math.round((1 - after.perCall / before.perCall) * 100) : null;
+  // 날짜별 합계 (기록이 있는 날, 최근 21일)
+  const byDay = new Map();
+  for (const r of rows) { const d = kday(r.at); const x = byDay.get(d) || { total: 0, calls: 0, mails: 0, lean: 0 }; x.total += tot(r); x.calls++; x.mails += r.mails || 0; if (r.mode === "lean") x.lean++; byDay.set(d, x); }
+  const days = [...byDay.entries()].sort().slice(-21);
+  const max = Math.max(1, ...days.map(([, x]) => x.total));
+  const niceMax = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); return Math.ceil(max / p) * p; })();
+  const WDN = ["일", "월", "화", "수", "목", "금", "토"];
+  const dlabel = (d) => { const t = new Date(d + "T00:00:00"); return `${t.getMonth() + 1}/${t.getDate()}(${WDN[t.getDay()]})`; };
+  const leanDay = leanStart ? kday(leanStart) : null;
+  const bars = days.map(([d, x]) => `<div class="bar-col${leanDay && d === leanDay ? " lean-start" : ""}" tabindex="0" data-tip="${dlabel(d)} · ${fmt(x.total)}토큰 · 호출 ${x.calls}회 · 메일 ${x.mails}통">` +
+    `<div class="bar-val">${short(x.total)}</div><div class="tbar" style="height:${(x.total / niceMax * 100).toFixed(1)}%"></div><div class="bar-x">${dlabel(d).replace(/\(.\)/, "")}</div></div>`).join("");
+  const grid = [1, 0.5].map((f) => `<div class="gl" style="bottom:${f * 100}%"><span>${short(niceMax * f)}</span></div>`).join("");
+  const recent = rows.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20);
+  const hm = (iso) => { const d = new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString(); return `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} ${d.slice(11, 16)}`; };
+  const kindTxt = (r) => (r.kind === "draft" ? "초안" : "요약") + (r.mode === "before" ? " · 적용 전" : "");
+  const cmpRow = (label, g) => g.n ? `<tr><th scope="row">${label}</th><td>${g.n}</td><td>${g.mails}</td><td>${fmt(g.perCall)}</td><td>${fmt(g.inp)} / ${fmt(g.read)} / ${fmt(g.out)}</td><td>${g.mails ? fmt(g.perMail) : "-"}</td><td>${g.turns.toFixed(1)}</td></tr>` : "";
+  const stat = (v, label) => `<div class="card"><span class="value">${v}</span><span class="label">${label}</span></div>`;
+  const html = `<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>토큰 사용량</title>
+<link rel="stylesheet" href="${fontHref}">
+<style>${ds}</style>
+<style>${PAGE_CSS}
+.back{display:inline-flex;align-items:center;gap:var(--space-2);font-weight:700;color:var(--primary-text);text-decoration:none}
+.chart{position:relative;height:220px;margin:var(--space-4) 0 var(--space-2);padding-left:44px}
+.chart .gl{position:absolute;left:44px;right:0;border-top:1px solid var(--border);height:0}
+.chart .gl span{position:absolute;left:-44px;top:-9px;width:40px;text-align:right;font-size:12px;color:var(--text-muted)}
+.chart .base{position:absolute;left:44px;right:0;bottom:0;border-top:1px solid var(--border-strong)}
+.bars{position:absolute;left:44px;right:0;top:0;bottom:0;display:flex;align-items:flex-end;gap:4px}
+.bar-col{position:relative;flex:1 1 0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;outline:none}
+.bar-col .tbar{width:100%;max-width:28px;background:var(--chart-bar,var(--primary));border-radius:4px 4px 0 0;min-height:2px}
+.bar-col:hover .tbar,.bar-col:focus .tbar{filter:brightness(.88)}
+.bar-col .bar-val{font-size:11px;color:var(--text-muted);margin-bottom:2px;white-space:nowrap}
+.bar-col .bar-x{position:absolute;top:100%;margin-top:6px;font-size:11px;color:var(--text-muted);white-space:nowrap}
+.bar-col.lean-start::before{content:"";position:absolute;left:-3px;top:0;bottom:0;border-left:2px dashed var(--text-muted)}
+.bar-col.lean-start::after{content:"절감 적용";position:absolute;right:calc(100% + 6px);top:0;font-size:11px;color:var(--text-muted);white-space:nowrap;background:var(--surface);padding:0 2px}
+.chart-foot{height:28px}
+.tip{position:fixed;z-index:10;pointer-events:none;background:var(--text);color:var(--surface);font-size:13px;line-height:20px;padding:6px 10px;border-radius:var(--radius-md);display:none;white-space:nowrap}
+.ttbl{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.ttbl th,.ttbl td{padding:10px 12px;border-top:1px solid var(--border);text-align:right;white-space:nowrap}
+.ttbl thead th{background:var(--surface-subtle);font-size:12px;color:var(--text-muted);border-top:0}
+.ttbl th[scope=row],.ttbl td:first-child,.ttbl thead th:first-child{text-align:left}
+.tcard{padding:0;overflow-x:auto}
+.note{font-size:14px;line-height:22px;color:var(--text-muted);margin:var(--space-6) 0 0}
+@media (max-width:767px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.bar-col .bar-val{display:none}.bar-col:nth-child(even) .bar-x{visibility:hidden}}
+</style>
+</head>
+<body><div class="wrap">
+  <header class="top"><h1>토큰 사용량</h1><a class="back" href="dashboard.html">← 메일 할 일로</a></header>
+  ${rows.length ? `
+  <section class="stats" aria-label="요약">
+    ${stat(short(sumOf(rows.filter((r) => kday(r.at) === today))), "오늘")}
+    ${stat(short(sumOf(rows.filter((r) => kday(r.at) >= weekAgo))), "최근 7일")}
+    ${stat(after.n ? short(after.perCall) : "-", "요약 1회 평균 (적용 후)")}
+    ${stat(cut != null ? cut + "%" : "-", "적용 전보다 줄어든 양 (요약 1회)")}
+  </section>
+  <div class="sec"><h2>날짜별 사용량</h2><span class="hint">요약·초안 호출 합계 · 막대에 올리면 자세히</span></div>
+  <div class="card"><div class="chart" role="img" aria-label="날짜별 토큰 사용량 막대 그래프">${grid}<div class="base"></div><div class="bars">${bars}</div></div><div class="chart-foot"></div></div>
+  <div class="sec"><h2>적용 전·후 비교</h2><span class="hint">${leanStart ? `절감 적용 ${hm(leanStart)}부터` : ""}</span></div>
+  <div class="card tcard"><table class="ttbl"><thead><tr><th scope="col">구분</th><th scope="col">호출</th><th scope="col">메일</th><th scope="col">호출당 합계</th><th scope="col">새 입력 / 캐시 읽기 / 출력</th><th scope="col">메일 1통당</th><th scope="col">평균 턴</th></tr></thead>
+  <tbody>${cmpRow("적용 전 요약", before)}${cmpRow("적용 후 요약", after)}${cmpRow("답장 초안", draft)}</tbody></table></div>
+  <div class="sec"><h2>최근 호출</h2><span class="hint">최근 20건</span></div>
+  <div class="card tcard"><table class="ttbl"><thead><tr><th scope="col">시각</th><th scope="col">종류</th><th scope="col">메일</th><th scope="col">새 입력</th><th scope="col">캐시 읽기</th><th scope="col">출력</th><th scope="col">합계</th></tr></thead>
+  <tbody>${recent.map((r) => `<tr><td>${hm(r.at)}</td><td>${kindTxt(r)}</td><td>${r.mails || "-"}</td><td>${fmt((r.input || 0) + (r.cacheWrite || 0))}</td><td>${fmt(r.cacheRead || 0)}</td><td>${fmt(r.output || 0)}</td><td>${fmt(tot(r))}</td></tr>`).join("")}</tbody></table></div>
+  <p class="note">새 입력은 처음 읽은 글, 캐시 읽기는 같은 글을 다시 읽은 양이에요. 캐시 읽기는 요금제 한도에서 훨씬 가볍게 계산돼요. Max 요금제 한도의 몇 %인지는 여기서 알 수 없어요. Claude 앱의 사용량 화면에서 확인해 주세요.</p>
+  ` : `<p class="note">아직 기록이 없어요. 터미널에서 node tools/token-report.mjs --baseline 을 실행하면 적용 전 기록을 가져와요.</p>`}
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+<script>
+const tip = document.getElementById("tip");
+const show = (el, x, y) => { tip.textContent = el.dataset.tip; tip.style.display = "block"; const w = tip.offsetWidth; tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x - w / 2)) + "px"; tip.style.top = (y - 44) + "px"; };
+document.querySelectorAll(".bar-col").forEach(el => {
+  el.addEventListener("mousemove", e => show(el, e.clientX, e.clientY));
+  el.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+  el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top + 20); });
+  el.addEventListener("blur", () => { tip.style.display = "none"; });
+});
+</script></body></html>`;
+  fs.writeFileSync(`${ROOT}/tokens.html`, html, "utf8");
 }
 
 // 답장 초안 저장: { [메일id]: 초안 } 파일을 받아 data/mails.json 에 넣는다 (run.mjs --draft · 대시보드 '초안 만들기')

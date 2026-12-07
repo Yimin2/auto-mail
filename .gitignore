@@ -5,6 +5,7 @@ config.json
 inbox/
 data/
 dashboard.html
+tokens.html
 pending.json
 state.json
 markread.json
