@@ -50,8 +50,37 @@ test("doc: macOS textutil", { skip: process.platform !== "darwin" }, async () =>
   assert.equal(await extractText(path.join(tmp, "a.doc"), fs.readFileSync(path.join(tmp, "a.doc"))), "옛 워드 문서 내용");
 });
 
-test("xls·ppt 옛 형식은 읽지 못한다고 알림", async () => {
-  await assert.rejects(extractText("a.xls", Buffer.alloc(10)), /옛 형식/);
+test("옛 엑셀(xls): 시트 이름·글자·숫자를 읽고, 이어지는 긴 공유 문자열도 끝까지 읽음", async () => {
+  const t = await extractText("a.xls", fs.readFileSync(new URL("./sample.xls", import.meta.url)));
+  assert.match(t, /## 시트 경비\n항목\t금액\n출장비\t150000\n교육비\t1\.5/);
+  assert.match(t, /## 시트 메모/);
+  assert.match(t, /39번 메모 (가나다라){60}/);
+  assert.match(t, /끝줄 확인/);
+  await assert.rejects(extractText("a.xls", Buffer.alloc(10)), /OLE/); // 깨진 파일은 오류
+});
+
+test("zip: 안에 든 문서 글자를 모으고, 그림·압축 안 압축은 목록만", async () => {
+  const docx = makeZip("in.docx", { "word/document.xml": '<w:document><w:body><w:p><w:r><w:t>압축 안 보고서</w:t></w:r></w:p></w:body></w:document>' });
+  const dir = fs.mkdtempSync(path.join(tmp, "z-"));
+  fs.copyFileSync(docx, path.join(dir, "보고서.docx"));
+  fs.writeFileSync(path.join(dir, "메모.txt"), "점검 일정 12/10");
+  fs.writeFileSync(path.join(dir, "사진.png"), "x");
+  const out = path.join(tmp, "묶음.zip");
+  execFileSync("zip", ["-q", "-r", out, "."], { cwd: dir });
+  const t = await extractText(out, fs.readFileSync(out));
+  assert.match(t, /압축 파일 안 목록 \(3개\)/);
+  assert.match(t, /# 압축 안 파일: 보고서\.docx\n압축 안 보고서/);
+  assert.match(t, /# 압축 안 파일: 메모\.txt\n점검 일정 12\/10/);
+  assert.match(t, /읽지 않은 파일: 사진\.png \(그림\)/);
+});
+
+test("PDF: 글자를 뽑고 쪽 수를 알려 줌 (macOS · 격리 실행)", { skip: process.platform !== "darwin" || !fs.existsSync("/Applications/Xcode.app/Contents/Resources/Acknowledgments.pdf") }, async () => {
+  const { pdfText, pdfHasText } = await import("../lib/extract.mjs");
+  const r = await pdfText("/Applications/Xcode.app/Contents/Resources/Acknowledgments.pdf");
+  assert.ok(r && r.pages > 1);
+  assert.match(r.text, /^## 1쪽/);
+  assert.ok(pdfHasText(r.text));
+  assert.ok(!pdfHasText("## 1쪽\n\n## 2쪽\n "));
 });
 
 test("hwp: OLE 가 아니면 오류", async () => {

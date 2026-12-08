@@ -6,6 +6,7 @@ inbox/
 data/
 dashboard.html
 tokens.html
+weekly.html
 pending.json
 state.json
 markread.json

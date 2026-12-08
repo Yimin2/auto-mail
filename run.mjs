@@ -7,6 +7,9 @@ import path from "node:path";
 import os from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readZip, sheetTexts, listReports } from "./lib/xlsx.mjs";
+import { reportMonday, periods, reportToText, weekMaterial, parseDraft } from "./lib/weekly.mjs";
+import { ensurePdfTool } from "./lib/extract.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const P = (...a) => path.join(ROOT, ...a);
@@ -185,12 +188,18 @@ async function reclaimNow() {
   return r;
 }
 // 공간이 사용자에게 넘어가 멈춘 동안: 대시보드에서 '수집기 되찾기'를 눌렀는지(멈춘 뒤에 누른 것만) 보고, 눌렀으면 되찾는다
+// 수집기 공간 없이(따로 "gw-mail-helper" 공간) 대시보드 버튼 기록을 읽는다. 한 번의 실행에서 한 번만 연다.
+let helperReqs;
+async function readHelperReqs() {
+  if (helperReqs !== undefined) return helperReqs;
+  rm(P("last-reclaim-req.json"));
+  await ego("reclaim-req.mjs", "reclaim-req");
+  return (helperReqs = readJson(P("last-reclaim-req.json"), null));
+}
 async function reclaimIfRequested() {
   const f = readJson(COLLECT_FAIL, null);
   if (!f || f.kind !== "owned") return;
-  rm(P("last-reclaim-req.json"));
-  await ego("reclaim-req.mjs", "reclaim-req");
-  const q = readJson(P("last-reclaim-req.json"), null);
+  const q = await readHelperReqs();
   if (!q || !q.req || !(new Date(q.req) >= new Date(f.since))) return;
   log("대시보드에서 수집기 되찾기 요청");
   await reclaimNow();
@@ -394,6 +403,77 @@ async function draftsRequested(req) {
   if (n) notify(`답장 초안 ${n}통을 만들었어요`, "열어 둔 대시보드에 곧 나타나요. 메일 상세의 답장 초안 칸에서 볼 수 있어요.", DASHBOARD);
 }
 
+// ---------- 주간 업무보고 초안 (금요일 오후 자동 · 대시보드 '다시 만들기' · 명령 --weekly) ----------
+// 업무보고 폴더(config.weeklyDir)의 최근 보고서를 양식·말투 기준으로 삼고, 이번 주 메일·할 일로 다음 보고서 초안을 만든다.
+// 초안은 data/weekly/<월요일>.json 에만 저장하고, 엑셀 파일은 사용자가 weekly.html 에서 고른 내용으로 직접 받는다(폴더에 쓰지 않음).
+const WEEKLY_DIR = P("data", "weekly");
+const WEEKLY_HOUR = CFG.weeklyHour ?? 15, WEEKLY_DAY = CFG.weeklyDay ?? 5; // 기본: 금요일 15시 이후 첫 실행
+const weeklySheet = () => CFG.weeklySheet || CFG.userName;
+async function makeWeekly({ note = "", monday = null } = {}) {
+  const claude = claudePath();
+  if (!claude) { log("Claude CLI 없음 - 주간 업무보고 건너뜀"); return false; }
+  if (!CFG.weeklyDir) { log("config.json 에 weeklyDir(업무보고 폴더)가 없어 주간 업무보고를 건너뜀"); return false; }
+  const reports = listReports(CFG.weeklyDir).map((r) => { try { return { ...r, cells: sheetTexts(readZip(fs.readFileSync(r.file)), weeklySheet()) }; } catch { return null; } }).filter((r) => r && r.cells);
+  if (!reports.length) { log(`주간 업무보고: ${CFG.weeklyDir} 에서 '${weeklySheet()}' 시트가 있는 업무보고 파일을 찾지 못함`); return false; }
+  const mon = monday ? new Date(monday + "T00:00:00") : reportMonday(new Date());
+  const per = periods(mon), fileName = per.fileName(CFG.userName || "");
+  const prev = reports.filter((r) => r.date < per.monday);
+  const base = prev.at(-1) || reports.at(-1); // 양식으로 쓸 파일: 이번 보고서보다 앞선 가장 최근 것
+  // 최신 체크 기록(끝낸 할 일·직접 남긴 할 일)
+  await ego("marks.mjs", "marks");
+  const marks = readJson(P("data/marks.json"), {});
+  const mat = weekMaterial({ mails: [].concat(readJson(P("data/mails.json"), [])), marks, sent: readJson(P("data/sent.json"), []), from: per.done[0], to: per.done[1] });
+  const WD = ["일", "월", "화", "수", "목", "금", "토"], now = new Date();
+  const fill = (t) => Object.entries({ USER_LABEL: CFG.userLabel || "", USER_NAME: CFG.userName || "", FILE_NAME: fileName,
+    DONE_FROM: per.done[0], DONE_TO: per.done[1], PLAN_FROM: per.plan[0], PLAN_TO: per.plan[1],
+    TODAY: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} (${WD[now.getDay()]})` }).reduce((a, [k, v]) => a.split(`{{${k}}}`).join(v), t);
+  const n = String(note || "").trim().slice(0, 500);
+  const old = readJson(path.join(WEEKLY_DIR, `${per.monday}.json`), null);
+  const prompt = fill(fs.readFileSync(P("weekly-prompt.md"), "utf8").replace(/^﻿/, "")) +
+    `\n\n## 최근 보고서 (오래된 것 → 최근 것)\n${prev.slice(-3).map((r) => reportToText(r.name, r.cells)).join("\n\n")}` +
+    `\n\n## 내가 직접 적은 한 일 기록 (${mat.log.length}건, 가장 확실한 근거)\n${mat.log.join("\n") || "(없음)"}` +
+    `\n\n## 진행 업무 기간에 받은 메일 (${mat.mails.length}통)\n${mat.mails.join("\n") || "(없음)"}` +
+    `\n\n## 대시보드에 직접 남긴 할 일\n${mat.own.join("\n") || "(없음)"}` +
+    `\n\n## 진행 업무 기간에 내가 보낸 메일 (${mat.sent.length}통, 내가 처리한 일의 근거)\n${mat.sent.join("\n") || "(없음)"}` +
+    (n ? `\n\n## 추가 요청 (사용자가 적은 것, 자료보다 우선하되 위 규칙은 지켜라)\n${n}` + (old ? `\n\n## 이전 초안 (이걸 고쳐 써라)\n${JSON.stringify(old.draft)}` : "") : "");
+  touchLock();
+  const r = await run(claude, ["-p", "--system-prompt", "너는 주간 업무보고 초안을 쓰는 도우미다. 요청한 JSON 하나만 출력한다.", "--tools", "", ...LEAN_ARGS()],
+    { cwd: INBOX, input: prompt, timeoutSec: CLAUDE_TIMEOUT_SEC, errFile: P("claude.err") });
+  let meta = null; try { meta = JSON.parse(r.out || ""); } catch {}
+  recordUsage("weekly", mat.mails.length, meta);
+  if (meta && meta.usage) { const u = meta.usage; log(`주간 업무보고 토큰${n ? "(추가 요청)" : ""}: 입력 ${(u.input_tokens || 0) + (u.cache_creation_input_tokens || 0)} + 캐시 ${u.cache_read_input_tokens || 0} · 출력 ${u.output_tokens || 0} | 메일 ${mat.mails.length}통 · 한 일 기록 ${mat.log.length}건`); }
+  let draft = null; try { draft = parseDraft(meta && !meta.is_error ? meta.result : ""); } catch (e) { log(`주간 업무보고 초안 읽기 실패(exit ${r.code}): ${e.message}`); return false; }
+  fs.mkdirSync(WEEKLY_DIR, { recursive: true });
+  const tpl = path.join(WEEKLY_DIR, `${per.monday}-template.xlsx`);
+  fs.copyFileSync(base.file, tpl); // 양식 파일을 복사해 둔다(원본 폴더가 바뀌어도 받을 수 있게)
+  saveJson(path.join(WEEKLY_DIR, `${per.monday}.json`), { monday: per.monday, fileName, sheet: weeklySheet(), labels: { doneLabel: per.doneLabel, planLabel: per.planLabel },
+    periods: { done: per.done, plan: per.plan }, base: base.name, template: path.basename(tpl), draft, note: n || null, mails: mat.mails.length, logs: mat.log.length, createdAt: new Date().toISOString() });
+  const b = nodeBuild("render");
+  if (b.status !== 0) log(`대시보드 다시 그리기 실패: ${(b.stderr || "").trim().slice(0, 200)}`);
+  log(`주간 업무보고 초안 만듦: ${fileName} (양식 ${base.name})`);
+  notify("주간 업무보고 초안을 만들었어요", `${fileName}\n항목을 고르고 고친 뒤 '엑셀 받기'로 받으세요.`, P("weekly.html"));
+  return true;
+}
+async function weeklyAuto() {
+  if (!CFG.weeklyDir) return;
+  const now = new Date();
+  if (now.getDay() !== WEEKLY_DAY || now.getHours() < WEEKLY_HOUR) return;
+  const mon = periods(reportMonday(now)).monday, flag = `weekly-${mon}`;
+  if (hasFlag(flag)) return;
+  if (listReports(CFG.weeklyDir).some((r) => r.date === mon)) { setFlag(flag); return; } // 이미 직접 쓴 보고서가 있으면 만들지 않음
+  if (await makeWeekly() || bumpTry(`${flag}-try`) >= 3) setFlag(flag);
+}
+// weekly.html 의 '다시 만들기': { at, note, monday } — 같은 요청은 한 번만
+async function weeklyRequested(req) {
+  if (!req || typeof req !== "object" || !req.at || !/^\d{4}-\d{2}-\d{2}$/.test(String(req.monday || ""))) return;
+  const triedFile = P("data/weekly-tried.json"), tried = readJson(triedFile, {});
+  const cur = readJson(path.join(WEEKLY_DIR, `${req.monday}.json`), null);
+  if (tried.at === req.at || (cur && new Date(cur.createdAt) >= new Date(req.at))) return;
+  saveJson(triedFile, { at: req.at });
+  log("대시보드에서 주간 업무보고 다시 만들기 요청");
+  await makeWeekly({ note: req.note || "", monday: req.monday });
+}
+
 // ---------- 2) 요약 (새 메일이 있을 때만, 5통씩, 연속 실패 시 쉬기) ----------
 async function summarize() {
   let items = [].concat(readJson(PENDING, []));
@@ -573,13 +653,24 @@ if (argv[0] === "--draft") { // 답장 초안 만들기: node run.mjs --draft <�
   finally { const cur = readJson(LOCK, null); if (cur && cur.pid === process.pid) rm(LOCK); }
   process.exit(0);
 }
+if (argv.includes("--weekly")) { // 주간 업무보고 초안 바로 만들기: node run.mjs --weekly [--monday YYYY-MM-DD] [--note "..."]
+  const val = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
+  for (let i = 0; i < 120; i++) { const l = readJson(LOCK, null); let alive = false; try { if (l) { process.kill(l.pid, 0); alive = true; } } catch {} if (!alive) break; await new Promise((r) => setTimeout(r, 2000)); }
+  touchLock();
+  try { console.log((await makeWeekly({ note: val("--note") || "", monday: val("--monday") })) ? "주간 업무보고 초안을 만들었어요" : "주간 업무보고 초안을 만들지 못했어요(run.log 참고)"); }
+  finally { const cur = readJson(LOCK, null); if (cur && cur.pid === process.pid) rm(LOCK); }
+  process.exit(0);
+}
 if (argv.includes("--check")) { // 설치 확인용: 필요한 프로그램 경로 출력
   console.log(JSON.stringify({ platform: process.platform, node: process.execPath, ego: egoPath(), egoApp: egoApp(), claude: claudePath(), model: CFG.claudeModel || "(CLI 기본값)", schedule: S }, null, 1));
   process.exit(0);
 }
 const now = new Date();
 const inWindow = S.days.includes(now.getDay()) && now.getHours() >= S.startHour && now.getHours() < S.endHour;
-if (!inWindow && !argv.includes("--now")) process.exit(0); // 실행 시간대 밖 (launchd 는 매분 깨우므로 여기서 거름)
+// 수집 시간대가 끝난 뒤에도 DRAFT_END_HOUR 전까지는 대시보드의 '답장 초안 만들기' 요청만 받아 처리한다(메일 수집·요약은 안 함)
+const DRAFT_END_HOUR = CFG.draftEndHour ?? 23;
+const draftOnly = !inWindow && !argv.includes("--now") && S.days.includes(now.getDay()) && now.getHours() >= S.startHour && now.getHours() < DRAFT_END_HOUR;
+if (!inWindow && !draftOnly && !argv.includes("--now")) process.exit(0); // 실행 시간대 밖 (launchd 는 매분 깨우므로 여기서 거름)
 
 // 동시 실행 방지: 잠금 파일. 앞선 실행이 살아 있으면 건너뛴다.
 // 앞선 실행은 요약 묶음마다 잠금 시각을 새로 고치므로, LOCK_STALE_MIN 동안 갱신이 없을 때만 멈춘 것으로 본다.
@@ -595,11 +686,24 @@ try {
   fs.mkdirSync(FLAGS, { recursive: true });
   trackRun();
   ensureDashboard();
-  const res = argv.includes("--skip-collect") ? { ok: true } : await collect(); // --skip-collect: 시험용(대기열만 요약)
-  if (res && res.ok) await summarize();
-  if (res && res.draftReq) await draftsRequested(res.draftReq);
-  await reminders();
-  cleanup();
+  ensurePdfTool(); // PDF 글자 뽑기 도구가 없으면 한 번 컴파일 (수집기는 ego 안에서 돌아 컴파일을 기다리기 어려움)
+  if (draftOnly) { // 시간대 밖: 초안 요청만. 대시보드를 여는 ego lite 가 꺼져 있으면 요청이 있을 수 없으니 브라우저를 깨우지 않는다
+    const egoUp = !IS_MAC || spawnSync("pgrep", ["-f", "ego lite.app"], { encoding: "utf8" }).status === 0;
+    const q = egoUp ? await readHelperReqs() : null;
+    if (q && q.draftReq) await draftsRequested(q.draftReq);
+    if (q && q.weeklyReq) await weeklyRequested(q.weeklyReq);
+  } else {
+    const res = argv.includes("--skip-collect") ? { ok: true } : await collect(); // --skip-collect: 시험용(대기열만 요약)
+    if (res && res.ok) await summarize();
+    // 수집이 실패해 대시보드를 못 읽었으면(공간 넘어감·로그인·네트워크) 도우미 공간으로 초안 요청을 읽는다
+    const draftReq = res && res.draftReq !== undefined ? res.draftReq : (await readHelperReqs())?.draftReq;
+    if (draftReq) await draftsRequested(draftReq);
+    const weeklyReq = res && res.draftReq !== undefined ? res.weeklyReq : (await readHelperReqs())?.weeklyReq;
+    if (weeklyReq) await weeklyRequested(weeklyReq);
+    await reminders();
+    await weeklyAuto();
+    cleanup();
+  }
 } catch (e) {
   log(`오류: ${e && e.stack ? e.stack.split("\n").slice(0, 3).join(" | ") : e}`);
 } finally {

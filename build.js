@@ -331,6 +331,7 @@ body{font-size:16px;line-height:26px}
 .top .hint{margin:0}
 .top-r{display:flex;align-items:center;gap:var(--space-2);margin-left:auto}
 .top-r .btn.icon{color:var(--text-muted)}
+.top-r a.btn{text-decoration:none}
 dialog.settings{margin:auto;color:var(--text)}
 dialog.settings:not([open]){display:none}
 dialog.settings::backdrop{background:rgba(0,0,0,.35)}
@@ -531,6 +532,8 @@ function render() {
     const unid = (String(m.url || "").match(/\/0\/([0-9A-Fa-f]{32})/) || [])[1];
     m.gwUrl = unid && CFG.mailViewPath ? GW + CFG.mailViewPath.replace("{mailDb}", CFG.mailDb).replace("{unid}", unid) : null;
   }
+  // 보낸 편지함에 같은 제목의 답장(RE·회신)이 있으면 '답장함' 표시 (data/sent.json 은 수집기가 10분마다 갱신)
+  try { const rep = require("./lib/sent.mjs").repliedMap(mails, readJson(`${ROOT}/data/sent.json`, [])); for (const m of mails) if (rep[m.id]) m.replied = rep[m.id]; } catch {}
   const data = JSON.stringify(mails).replace(/</g, "\\u003c");
   // 수집 상태: 로그인 필요 / 수집 실패 (run.mjs 가 남기는 파일)
   const loginSt = fs.existsSync(`${ROOT}/login-required.flag`) ? (readJson(`${ROOT}/login-required.flag`, null) || { since: new Date(fs.statSync(`${ROOT}/login-required.flag`).mtimeMs).toISOString() }) : null;
@@ -584,11 +587,12 @@ function render() {
 <style>${PAGE_CSS}</style>
 </head>
 <body><div class="wrap">
-  <header class="top"><h1>메일 할 일</h1><div class="top-r"><p class="hint">마지막 갱신 ${built}</p>
+  <header class="top"><h1>메일 할 일</h1><div class="top-r"><p class="hint">마지막 갱신 ${built}</p>${CFG.weeklyDir || weeklyLatest() ? `<a class="btn ghost" href="weekly.html">주간 업무보고</a>` : ""}
     <button type="button" class="btn ghost icon" id="setBtn" aria-label="환경설정" aria-haspopup="dialog" title="환경설정"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
   <dialog class="modal settings" id="settings" aria-labelledby="setTitle"><h3 id="setTitle">환경설정</h3>
     <section class="set-sec"><h4>메일 수집</h4><div id="setCollect"></div></section>
     <section class="set-sec"><h4>토큰 사용량</h4><p class="hint">요약·답장 초안에 쓴 Claude 토큰을 날짜별로 보고, 절감 적용 전과 비교해요.</p><a class="btn secondary" href="tokens.html">토큰 사용량 보기</a></section>
+    <section class="set-sec"><h4>주간 업무보고</h4><p class="hint">${CFG.weeklyDir ? `월~금 한 일을 적어 두면 매주 ${["일","월","화","수","목","금","토"][CFG.weeklyDay ?? 5]}요일 ${CFG.weeklyHour ?? 15}시 이후에 그 기록과 메일·할 일로 다음 보고서 초안을 만들어요.` : "config.json 에 weeklyDir(업무보고 폴더)를 넣으면 매주 초안을 만들어요."}${weeklyLatest() ? ` 최근 초안: ${hesc(weeklyLatest().fileName)}` : ""}</p>${CFG.weeklyDir || weeklyLatest() ? `<a class="btn secondary" href="weekly.html">주간 업무보고 열기</a>` : ""}</section>
     <div class="actions"><button type="button" class="btn secondary" data-setclose>닫기</button></div></dialog>
   <span class="search search-bar" role="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
     <input id="q" class="input" type="search" placeholder="제목, 보낸 사람, 할 일, 내용으로 찾기 (Ctrl+F)" aria-label="메일 검색" autocomplete="off">
@@ -911,6 +915,7 @@ function mailItem(m, prefix){
     fl === "danger" ? '<span class="badge danger"><span class="dot"></span>위험 메일</span>' :
     '<span class="badge warning"><span class="dot"></span>'+esc(wTitle)+' · 확인 필요</span>');
   if(!m.warning && m.risk && m.risk.level === "mid") tags.push('<span class="badge warning"><span class="dot"></span>보안 주의</span>');
+  if(m.replied) tags.push('<span class="badge success" title="보낸 편지함에 '+esc(m.replied)+' 답장이 있어요"><span class="dot"></span>답장함 '+esc(m.replied.split(" ")[0])+'</span>');
   // 대화로 묶이면 앞선 메일은 목록에서 숨는다. 그 메일에 의심 경고가 있으면 이 카드에서 판정할 수 있게 함께 보여 준다
   const tw = (th || []).filter(it => it.id !== m.id).map(it => MAILS.find(x => x.id === it.id)).filter(x => x && x.warning);
   const twOpen = tw.filter(x => !flagOf(x)).length;
@@ -1188,6 +1193,7 @@ setInterval(() => {
 document.addEventListener("visibilitychange", () => { if(!document.hidden && Date.now() - loadedAt >= 60000) reloadKeep(); });
 </script></body></html>`, "utf8");
   renderTokens(ds, fontHref); // 환경설정 > 토큰 사용량 페이지
+  renderWeekly(ds, fontHref); // 주간 업무보고 초안 검토 페이지
   console.log("rendered " + mails.length);
 }
 
@@ -1289,6 +1295,104 @@ document.querySelectorAll(".bar-col").forEach(el => {
 });
 </script></body></html>`;
   fs.writeFileSync(`${ROOT}/tokens.html`, html, "utf8");
+}
+
+// ---------- 주간 업무보고 초안 검토 페이지(weekly.html) ----------
+const hesc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// data/weekly/<월요일>.json(초안)과 <월요일>-template.xlsx(양식)를 넣어 두고, 화면에서 고른·고친 내용으로 엑셀을 만든다.
+function weeklyLatest() {
+  const dir = `${ROOT}/data/weekly`;
+  let names = []; try { names = fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort(); } catch { return null; }
+  for (const f of names.reverse()) { try { const d = JSON.parse(fs.readFileSync(`${dir}/${f}`, "utf8")); if (d && d.draft && fs.existsSync(`${dir}/${d.template}`)) return d; } catch {} }
+  return null;
+}
+function renderWeekly(ds, fontHref) {
+  const d = weeklyLatest(), out = `${ROOT}/weekly.html`;
+  if (!d && !CFG.weeklyDir) { try { fs.unlinkSync(out); } catch {} return; }
+  // 탭 두 개: 한 일 기록(월~금 입력) · 주간 업무보고(초안 검토·엑셀 받기). 초안이 아직 없어도 기록 탭은 쓴다.
+  const tpl = d ? fs.readFileSync(`${ROOT}/data/weekly/${d.template}`).toString("base64") : "";
+  const json = JSON.stringify(d ? { monday: d.monday, fileName: d.fileName, sheet: d.sheet, labels: d.labels, periods: d.periods, draft: d.draft, createdAt: d.createdAt } : null).replace(/</g, "\\u003c");
+  const js = fs.readFileSync(`${__dirname}/lib/weekly-page.js`, "utf8");
+  const made = d ? new Date(d.createdAt) : null, mm = made ? `${made.getMonth() + 1}/${made.getDate()} ${String(made.getHours()).padStart(2, "0")}:${String(made.getMinutes()).padStart(2, "0")}` : "";
+  const when = `매주 ${["일", "월", "화", "수", "목", "금", "토"][CFG.weeklyDay ?? 5]}요일 ${CFG.weeklyHour ?? 15}시 이후`;
+  const html = `<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>주간 업무보고</title>
+<link rel="stylesheet" href="${fontHref}">
+<style>${ds}</style>
+<style>${PAGE_CSS}
+.wrap{max-width:1100px}
+[hidden]{display:none!important}
+.back{display:inline-flex;align-items:center;gap:var(--space-2);font-weight:700;color:var(--primary-text);text-decoration:none}
+.wtabs{display:flex;margin:0 0 var(--space-6)}
+.wtabs .tab{flex:0 0 auto;padding:0 var(--space-5)}
+.wmeta{margin:0 0 var(--space-2);color:var(--text-muted);font-size:14px;line-height:22px}
+.wnotes{margin:var(--space-3) 0 0;padding:var(--space-3) var(--space-4) var(--space-3) var(--space-8);background:var(--surface-subtle);border-radius:var(--radius-md);font-size:14px;line-height:22px;color:var(--text-muted)}
+.wnotes li+li{margin-top:var(--space-1)}
+.wgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4)}
+.wcell{display:flex;flex-direction:column;gap:var(--space-3)}
+.wcell-h{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2)}
+.wcell-h h3{margin:0;font-size:16px;line-height:24px;font-weight:700}
+.wtext{width:100%;min-height:96px;padding:var(--space-3);font:inherit;font-size:15px;line-height:24px;resize:vertical;overflow:hidden}
+.woff{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:13px;color:var(--text-muted)}
+.woff span{flex-basis:100%}
+.woff .btn{min-height:0;height:32px;padding:0 var(--space-3);font-size:13px}
+.wprev summary{cursor:pointer;font-size:13px;color:var(--text-muted)}
+.wprev ul{margin:var(--space-2) 0 0;padding-left:var(--space-5);font-size:13px;line-height:20px;color:var(--text-muted)}
+.wprev li+li{margin-top:2px}
+.wbar{position:sticky;bottom:0;z-index:5;margin-top:var(--space-8);padding:var(--space-4);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-md,0 4px 16px rgba(0,0,0,.08));display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center}
+.wbar .wnote{flex:1 1 280px;min-width:0;height:44px;min-height:0}
+.wbar .sp{flex:1 0 0}
+.wstatus{flex-basis:100%;margin:0;font-size:14px;color:var(--primary-text)}
+/* 한 일 기록 탭 */
+.lhead{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-4)}
+.lhead h2{margin:0;font-size:20px;line-height:28px}
+.lnav{display:flex;gap:var(--space-2)}
+.ldays{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-3)}
+.lday{display:flex;flex-direction:column;gap:var(--space-2)}
+.lday.today{box-shadow:inset 0 0 0 2px var(--primary)}
+.lday-h{display:flex;align-items:baseline;gap:var(--space-2)}
+.lday-h h3{margin:0;font-size:16px;line-height:24px;font-weight:700}
+.lday-h .badge{font-size:12px}
+.lday-h .cnt{margin-left:auto;font-size:13px;color:var(--text-muted)}
+.ltext{width:100%;min-height:88px;padding:var(--space-2) var(--space-3);font:inherit;font-size:15px;line-height:24px;resize:vertical;overflow:hidden}
+.lnote{margin:var(--space-4) 0 0;color:var(--text-muted);font-size:14px;line-height:22px}
+</style>
+</head>
+<body><div class="wrap">
+  <header class="top"><h1>주간 업무보고</h1><a class="back" href="dashboard.html">← 메일 할 일로</a></header>
+  <nav class="tabs wtabs" role="tablist" aria-label="주간 업무보고 보기">
+    <button type="button" class="tab" role="tab" id="tabLog" data-wtab="log" aria-controls="paneLog">한 일 기록</button>
+    <button type="button" class="tab" role="tab" id="tabDraft" data-wtab="draft" aria-controls="paneDraft">주간 업무보고</button>
+  </nav>
+
+  <section id="paneLog" role="tabpanel" aria-labelledby="tabLog">
+    <div class="lhead"><h2 id="lTitle"></h2><div class="lnav"><button type="button" class="btn ghost" id="lPrev">← 지난주</button><button type="button" class="btn ghost" id="lNext">다음 주 →</button></div></div>
+    <div class="ldays" id="lDays"></div>
+    <p class="lnote">요일마다 한 줄에 하나씩 적으면 바로 저장돼요. 적어 둔 일은 ${when} 주간 업무보고 초안을 만들 때 '진행 업무'에 빠짐없이 들어가요. 메일에 남지 않는 일(현장 지원, PC 설치, 구두 요청)을 적어 두세요. 기록은 이 브라우저에 남아요.</p>
+  </section>
+
+  <section id="paneDraft" role="tabpanel" aria-labelledby="tabDraft" hidden>
+  ${d ? `
+  <p class="wmeta"><strong>${hesc(d.fileName)}</strong> · ${hesc(mm)}에 만듦 · 양식 ${hesc(d.base)} · 참고한 메일 ${d.mails || 0}통 · 한 일 기록 ${d.logs || 0}건${d.note ? ` · 추가 요청: ${hesc(d.note)}` : ""}</p>
+  <p class="wmeta">글상자 내용이 그대로 엑셀 칸에 들어가요. 지우거나 고치면 바로 반영되고, 고친 내용은 이 브라우저에 남아요. 업무보고 폴더에는 아무것도 쓰지 않아요.</p>
+  ${d.draft.notes && d.draft.notes.length ? `<ul class="wnotes">${d.draft.notes.map((n) => `<li>${hesc(n)}</li>`).join("")}</ul>` : ""}
+  <div id="wbody"></div>
+  <div class="wbar" role="region" aria-label="초안 작업">
+    <input class="input wnote" id="wnote" maxlength="500" placeholder="다시 만들 때 요청 (예: 12/10 서버 점검 넣어 줘)" aria-label="다시 만들 때 추가 요청">
+    <button type="button" class="btn secondary" id="wregen">다시 만들기</button>
+    <span class="sp"></span>
+    <button type="button" class="btn ghost" id="wreset" hidden>처음 초안으로</button>
+    <button type="button" class="btn primary" id="wdown">엑셀 받기</button>
+    <p class="wstatus" id="wstatus" hidden role="status"></p>
+  </div>` : `<div class="card"><p class="wempty">아직 초안이 없어요. ${when}에 한 일 기록과 메일·할 일로 다음 보고서 초안을 만들어요.</p></div>`}
+  </section>
+</div>
+<script id="wdata" type="application/json">${json}</script>
+<script id="wtpl" type="text/plain">${tpl}</script>
+<script>${js.replace(/<\/script/gi, "<\\/script")}</script>
+</body></html>`;
+  fs.writeFileSync(out, html, "utf8");
 }
 
 // 답장 초안 저장: { [메일id]: 초안 } 파일을 받아 data/mails.json 에 넣는다 (run.mjs --draft · 대시보드 '초안 만들기')

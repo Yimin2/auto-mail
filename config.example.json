@@ -11,5 +11,8 @@
   ],
   "claudeModel": "claude-sonnet-5-5",
   "egoPath": "",
-  "replyIntro": "○○회사 홍길동 Pro 입니다."
+  "replyIntro": "○○회사 홍길동 Pro 입니다.",
+  "weeklyDir": "",
+  "weeklyDay": 5,
+  "weeklyHour": 15
 }
