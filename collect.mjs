@@ -255,7 +255,8 @@ try {
     await fs.writeFile(STATE, JSON.stringify(state, null, 1), "utf8");
     if (result.newMails.length) {
       const pending = await readJson(PENDING, []);
-      for (const m of result.newMails) pending.push({ dir: m.dir, unid: m.unid, subject: m.subject, from: m.from, fromAddr: m.fromAddr || null, when: m.when, role: m.role, risk: m.risk || null, openUrl: m.openUrl });
+      for (const m of result.newMails) pending.push({ dir: m.dir, unid: m.unid, subject: m.subject, from: m.from, fromAddr: m.fromAddr || null, when: m.when, role: m.role, risk: m.risk || null, openUrl: m.openUrl,
+        attachments: (m.attachments || []).map((a) => ({ name: a.name, text: a.text || null, saved: a.saved || null })) }); // 첨부 이름·뽑은 글자 위치(대시보드 '내용 보기'용)
       await fs.writeFile(PENDING, JSON.stringify(pending, null, 1), "utf8");
     }
   }

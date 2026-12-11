@@ -22,6 +22,31 @@ const DASHBOARD = P("dashboard.html"), LOG = P("run.log"), LOCK = P("run.lock"),
 const S = Object.assign({ days: [1, 2, 3, 4, 5], startHour: 8, endHour: 19 }, CFG.schedule || {}); // 실행 시간대
 const BRIEF_HOUR = 9, REMIND_HOUR = 15;          // 아침 브리핑 · 마감 임박 알림 시각
 const KEEP_BODY_DAYS = 7, ATTACH_MAX_HOURS = 24; // 본문 보관 일수 · 첨부 최대 보관 시간
+const ATTVIEW = P("data/attview"), ATTVIEW_KEEP_DAYS = 30, ATTVIEW_MAX_CHARS = 300000; // 첨부에서 뽑은 글자 보기 페이지(원본 대신) 보관 일수
+const idOfDir = (dir) => path.basename(String(dir || "")).replace(/[^\w가-힣-]/g, "_").slice(0, 80); // build.js 의 idOf 와 같게
+const hesc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// 요약이 끝나 첨부를 지우기 전에, 뽑은 글자만 읽기 전용 HTML 로 남긴다(스크립트·외부 연결 금지). 원본 파일은 남기지 않는다
+function keepAttText(it) {
+  const list = [];
+  let atts = it.attachments || [];
+  if (!atts.length) { // 예전 대기열 항목: 폴더의 att_*.txt 를 그대로 쓴다
+    try { atts = fs.readdirSync(it.dir).filter((f) => /^att_.*\.txt$/i.test(f)).sort().map((f) => ({ name: f.replace(/^att_/, ""), text: path.join(it.dir, f) })); } catch {}
+  }
+  for (const [i, a] of atts.entries()) {
+    const src = a && (a.text || (a.saved && /\.txt$/i.test(a.saved) ? a.saved : null));
+    if (!src) continue;
+    let t = ""; try { t = fs.readFileSync(src, "utf8"); } catch { continue; }
+    if (!t.trim() || /^읽지 못함:/.test(t)) continue;
+    const cut = t.length > ATTVIEW_MAX_CHARS;
+    const file = `${i + 1}.html`, name = String(a.name || file);
+    const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${hesc(name)}</title>
+<style>body{margin:0;font:15px/1.7 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1f2328;background:#fff}header{position:sticky;top:0;background:#f6f8fa;border-bottom:1px solid #d0d7de;padding:12px 20px}h1{font-size:17px;margin:0}p{margin:4px 0 0;color:#59636e;font-size:13px}pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:0;padding:20px;max-width:960px}@media (prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}header{background:#161b22;border-color:#30363d}p{color:#9198a1}}</style></head>
+<body><header><h1>${hesc(name)}</h1><p>첨부에서 뽑은 글자만 보여 줘요. 원본 파일이 아니라서 열어도 안전해요. 표·그림 모양은 빠질 수 있어요.${cut ? ` (앞 ${ATTVIEW_MAX_CHARS.toLocaleString()}자까지)` : ""}</p></header><pre>${hesc(cut ? t.slice(0, ATTVIEW_MAX_CHARS) : t)}</pre></body></html>`;
+    try { fs.mkdirSync(path.join(ATTVIEW, idOfDir(it.dir)), { recursive: true }); fs.writeFileSync(path.join(ATTVIEW, idOfDir(it.dir), file), html, "utf8"); list.push({ name, file }); } catch {}
+  }
+  if (list.length) try { fs.writeFileSync(path.join(ATTVIEW, idOfDir(it.dir), "index.json"), JSON.stringify(list), "utf8"); } catch {}
+}
 const FAIL_LIMIT = 3, PAUSE_MINUTES = 30;        // 요약 연속 실패 허용 · 휴식
 const CHUNK_SIZE = 5, COLLECT_ALERT_MIN = 10;    // 한 번에 요약할 메일 수 · 수집 실패 알림 기준(분)
 const EGO_TIMEOUT_SEC = 180, CLAUDE_TIMEOUT_SEC = 600;
@@ -544,6 +569,7 @@ async function summarize() {
     const ing = nodeBuild("ingest", P("last-summary.txt"), chunkFile);
     if (!/ok \d+/.test(ing.stdout || "")) log(`요약 형식 오류(원문 보관): ${(ing.stdout || ing.stderr || "").trim().slice(0, 200)}`);
 
+    for (const it of chunk) keepAttText(it); // 대시보드에서 볼 첨부 글자 남기기
     for (const it of chunk) { // 첨부(원본·추출 텍스트) 삭제
       try { for (const f of fs.readdirSync(it.dir)) if (f.startsWith("att_")) rm(path.join(it.dir, f)); } catch {}
     }
@@ -593,8 +619,10 @@ async function reminders() {
       const lines = [];
       if ((b.overdue || []).length) lines.push(`마감 지남 ${b.overdue.length}건: ${b.overdue.join(", ")}`);
       if ((b.dueToday || []).length) lines.push(`오늘 마감 ${b.dueToday.length}건: ${b.dueToday.join(", ")}`);
+      if ((b.askToday || []).length) lines.push(`오늘까지 회신할 메일 ${b.askToday.length}통: ${b.askToday.join(", ")}`);
+      if ((b.askTomorrow || []).length) lines.push(`내일까지 회신할 메일 ${b.askTomorrow.length}통: ${b.askTomorrow.join(", ")}`);
       if (b.suspicious) lines.push(`확인할 의심 메일 ${b.suspicious}통`);
-      if (!lines.length) lines.push("오늘 마감인 일은 없어요.");
+      if (!lines.length) lines.push(b.askOpen ? `오늘 마감인 일은 없어요. 아직 회신하지 않은 메일이 ${b.askOpen}통 있어요.` : "오늘 마감인 일은 없어요.");
       if (!b.marksOk) lines.push("(체크 기록을 못 읽어 끝낸 일이 섞여 있을 수 있어요)");
       notify(`좋은 아침이에요 · 남은 할 일 ${b.open}개`, lines.join("\n"), DASHBOARD);
       log(`아침 브리핑: 남은 ${b.open}, 긴급 ${(b.overdue || []).length + (b.dueToday || []).length}, 체크기록 ${b.marksOk ? "반영" : "못 읽음"}`);
@@ -602,7 +630,7 @@ async function reminders() {
   }
   if (now.getHours() >= REMIND_HOUR && !hasFlag(`remind-${d}`)) {
     const b = await briefOnce("remind");
-    const list = b ? [...(b.overdue || []), ...(b.dueToday || [])] : [];
+    const list = b ? [...(b.overdue || []), ...(b.dueToday || []), ...(b.askToday || []).map((x) => `회신: ${x}`)] : [];
     if (list.length) { notify(`아직 처리하지 않은 오늘 마감 ${list.length}건`, list.join("\n"), DASHBOARD); log(`마감 임박 알림: ${list.length}건`); }
   }
 }
@@ -625,6 +653,7 @@ function cleanup() {
       try { if (Date.now() - fs.statSync(path.join(full, f)).mtimeMs > ATTACH_MAX_HOURS * 3600e3) { rm(path.join(full, f)); staleAtt++; } } catch {}
     }
   }
+  try { for (const d of fs.readdirSync(ATTVIEW)) { const full = path.join(ATTVIEW, d); if (Date.now() - fs.statSync(full).mtimeMs > ATTVIEW_KEEP_DAYS * 864e5) rm(full); } } catch {}
   if (staleAtt) log(`요약되지 않은 채 ${ATTACH_MAX_HOURS}시간 지난 첨부 ${staleAtt}개 삭제`);
   if (oldDirs) log(`본문 보관기간(${KEEP_BODY_DAYS}일) 지난 메일 폴더 ${oldDirs}개 삭제`);
 }
