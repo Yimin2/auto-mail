@@ -84,7 +84,8 @@ test("엑셀 만들기: 칸 글자만 바뀌고, 다시 읽을 수 있는 xlsx �
   const texts = { B4: "[2026.12.07 - 2026.12.13]\n진행 업무", D4: "", D5: "보안\n- 방화벽 <점검> & 업데이트\n- ESET", D7: "회의\n- 2026.12.15 (화) ERP 회의" };
   for (const r in texts) xml = setCell(xml, r, texts[r]);
   xml = setHeights(xml, texts);
-  assert.match(xml, /<c r="D5" s="2" t="inlineStr"><is><t xml:space="preserve">보안\n- 방화벽 &lt;점검&gt; &amp; 업데이트/);
+  // 묶음 제목 줄만 굵게(<b/>), 항목은 보통 굵기 — 칸 서식이 굵게여도 덮어씀
+  assert.match(xml, /<c r="D5" s="2" t="inlineStr"><is><r><rPr><b\/>[^]*?<t xml:space="preserve">보안\n<\/t><\/r><r><rPr><sz [^]*?<t xml:space="preserve">- 방화벽 &lt;점검&gt; &amp; 업데이트/);
   assert.match(xml, /<c r="D4" s="2"\/>/); // 빈 칸은 서식만
   assert.match(xml, /<c r="D7" t="inlineStr">[\s\S]*<\/c><c r="E7"/); // 없던 칸은 E 앞에 끼움
   assert.match(xml, /<row r="5" ht="\d+" customHeight="1">/);
@@ -103,4 +104,9 @@ test("업무보고 폴더 목록: 파일 이름의 날짜순, 자모 분리(NFD)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reports-"));
   for (const n of ["업무보고_2026.12.07_홍길동.xlsx", "업무보고_2026.11.30_홍길동.xlsx".normalize("NFD"), "메모.txt", "~$업무보고_2026.12.07_홍길동.xlsx"]) fs.writeFileSync(path.join(dir, n), "");
   assert.deepEqual(listReports(dir).map((r) => r.date), ["2026-11-30", "2026-12-07"]);
+});
+
+test("회의 묶음만 날짜를 남기고 나머지 항목 앞 날짜는 뗀다", () => {
+  const d = parseDraft('{"done":{"etc":[{"title":"회의","items":[{"text":"2026.12.08 (화) DSPMALL 외부연동_시스템 회의"}]},{"title":"ETC","items":[{"text":"2026.12.07 (월) 렌탈 노트북·모니터 수령 및 상태 확인 (완)"},{"text":"12/09 태블릿 렌탈 견적 보고"},{"text":"임직원 SR 처리"}]}]}}');
+  assert.equal(cellText(d.done.etc), "회의\n- 2026.12.08 (화) DSPMALL 외부연동_시스템 회의\n\nETC\n- 렌탈 노트북·모니터 수령 및 상태 확인 (완)\n- 태블릿 렌탈 견적 보고\n- 임직원 SR 처리");
 });

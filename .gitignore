@@ -12,6 +12,7 @@ state.json
 markread.json
 last-*.json
 last-summary.txt
+last-summary-bad.txt
 fail.json
 login-required.flag
 flags/

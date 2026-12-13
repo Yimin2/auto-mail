@@ -44,16 +44,56 @@ function archiveOld(list) {
   return keep;
 }
 
+// Claude 요약 답 읽기. 배열 전체가 JSON 으로 안 읽히면 메일(객체)마다 따로 읽어 한 통이 깨져도 나머지는 살린다.
+// 흔한 섞임: 값 자리에 들어간 자바스크립트(["r28"].map(function(x){...})) → 배열만 남긴다
+// 문자열 안에 그대로 들어간 탭·줄바꿈 같은 제어 문자를 이스케이프 (첨부 표 글을 그대로 옮겨 적을 때 생김)
+function escCtlInStrings(s) {
+  let out = "", inStr = false, esc = false;
+  for (const ch of s) {
+    if (inStr) {
+      if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false;
+      else if (ch < " ") { out += ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : ch === "\t" ? "\\t" : "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"); continue; }
+    } else if (ch === '"') inStr = true;
+    out += ch;
+  }
+  return out;
+}
+function parseSummary(raw) {
+  const r0 = String(raw || "").replace(/^\uFEFF/, "").replace(/```(?:json)?/g, "");
+  const st0 = r0.indexOf("[{") >= 0 ? r0.indexOf("[{") : r0.indexOf("["); // 앞에 경고 문구가 섞여도 JSON 배열 시작부터 읽기
+  if (st0 < 0) return null;
+  const s = escCtlInStrings(r0.slice(st0)), st = 0;
+  let list = null;
+  try { const p = JSON.parse(s.slice(st, s.lastIndexOf("]") + 1)); if (Array.isArray(p)) list = p; } catch {}
+  if (!list) {
+    list = [];
+    let depth = 0, inStr = false, esc = false, from = -1;
+    for (let i = st + 1; i < s.length; i++) {
+      const ch = s[i];
+      if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === "{") { if (depth++ === 0) from = i; }
+      else if (ch === "}" && depth > 0 && --depth === 0 && from >= 0) {
+        const t = s.slice(from, i + 1); from = -1;
+        let o = null;
+        try { o = JSON.parse(t); } catch { try { o = JSON.parse(t.replace(/\]\s*\.\s*map\s*\(\s*function[\s\S]*?\}\s*\)/g, "]")); } catch {} }
+        if (o && typeof o === "object" && !Array.isArray(o)) list.push(o);
+      }
+    }
+  }
+  for (const m of list) if (m && Array.isArray(m.related)) m.related = m.related.map((r) => (typeof r === "string" ? { id: r } : r)).filter((r) => r && typeof r === "object");
+  return list.length ? list : null;
+}
+
 function ingest(rawFile, pendingFile) {
   const raw = fs.readFileSync(rawFile, "utf8").replace(/^\uFEFF/, "");
   const pending = [].concat(readJson(pendingFile, []));
-  let parsed = null;
-  try {
-    const s = raw.replace(/```(?:json)?/g, "");
-    const st = s.indexOf("[{") >= 0 ? s.indexOf("[{") : s.indexOf("["); // 앞에 경고 문구가 섞여도 JSON 배열 시작부터 읽기
-    parsed = JSON.parse(s.slice(st, s.lastIndexOf("]") + 1));
-    if (!Array.isArray(parsed)) parsed = null;
-  } catch { parsed = null; }
+  const pendIds = new Set(pending.map((p) => idOf(p.dir)));
+  let parsed = parseSummary(raw);
+  if (parsed) parsed = parsed.filter((m) => m && m.dir && (!pendIds.size || pendIds.has(idOf(m.dir))));
+  if (parsed && !parsed.length) parsed = null;
+  const gotIds = new Set((parsed || []).map((m) => idOf(m.dir)));
+  const missed = pending.filter((p) => !gotIds.has(idOf(p.dir))); // 요약을 못 받은 메일 (다음 실행에 한 번 더 요약)
 
   const mails = readJson(DATA, []);
   const byId = new Map(mails.map((m) => [m.id, m]));
@@ -103,16 +143,16 @@ function ingest(rawFile, pendingFile) {
           changes: (m.series.changes || []).map((c) => String(c).slice(0, 120)).slice(0, 4), compared: m.series.compared === true || m.series.compared === "true" } : null,
       });
     }
-  } else {
-    // 형식이 깨져도 메일은 남긴다(원문 요약을 그대로 보관)
-    for (const p of pending) {
-      const id = idOf(p.dir);
-      byId.set(id, {
-        id, date: String(p.when || "").slice(0, 10), time: String(p.when || "").slice(11, 16), subject: p.subject, from: p.from, url: p.openUrl || null, dir: p.dir || null,
-        importance: "mid", oneLine: "요약 형식 오류: 아래 원문 참고", points: [raw.trim().slice(0, 1500)], attachments: [],
-        tasks: [], warning: null, addedAt: now,
-      });
-    }
+  }
+  // 요약을 못 받은 메일도 목록에는 남긴다(원문 대신 안내만). 다시 요약하면 같은 id 로 덮어쓴다
+  for (const p of missed) {
+    const id = idOf(p.dir), risk = riskOf.get(id);
+    byId.set(id, {
+      id, date: String(p.when || "").slice(0, 10), time: String(p.when || "").slice(11, 16), subject: p.subject, from: p.from, url: p.openUrl || null, dir: p.dir || null,
+      importance: "mid", oneLine: "요약을 만들지 못했어요. 그룹웨어에서 원문을 확인해 주세요.", points: [], attachments: [],
+      role: roleOf.get(id) || null, fromAddr: addrOfId.get(id) || null, risk: risk || null,
+      tasks: [], warning: risk && risk.level === "high" ? "피싱 의심: " + risk.reasons.join(", ") : null, addedAt: now, summaryFailed: true,
+    });
   }
   // 낡은 할 일 표시: Claude 가 supersedes 로 지목한 앞선 대화의 할 일을 "변경됨"으로 (목록·숫자·알림에서 빠짐)
   if (parsed) for (const m of parsed) {
@@ -134,7 +174,7 @@ function ingest(rawFile, pendingFile) {
   fs.mkdirSync(path.dirname(DATA), { recursive: true });
   fs.writeFileSync(DATA, JSON.stringify(archiveOld([...byId.values()]), null, 1), "utf8");
   // 알림용 요약: 광고(피싱 경고 없는 promo)는 알림에서 뺀다
-  const added = parsed ? parsed.map((m) => byId.get(idOf(m.dir))) : pending.map((p) => byId.get(idOf(p.dir)));
+  const added = pending.length ? pending.map((p) => byId.get(idOf(p.dir))) : (parsed || []).map((m) => byId.get(idOf(m.dir)));
   const isPromo = (m) => m && m.category === "promo" && !m.warning;
   fs.writeFileSync(`${ROOT}/last-ingest.json`, JSON.stringify({
     work: added.filter((m) => m && !isPromo(m)).map((m) => m.subject),
@@ -143,8 +183,9 @@ function ingest(rawFile, pendingFile) {
     danger: added.filter((m) => m && m.warning).map((m) => m.subject),
     dangerUnids: added.filter((m) => m && m.warning).map((m) => (String(m.url || "").match(/\/0\/([0-9A-Fa-f]{32})/) || [])[1]).filter(Boolean),
     tasks: added.filter((m) => m && !isPromo(m)).reduce((n, m) => n + (m.tasks || []).filter((t) => t.kind !== "watch").length, 0),
+    missed: missed.map((p) => p.dir), // 요약을 못 받은 메일 폴더 (run.mjs 가 한 번 더 요약)
   }), "utf8");
-  console.log(parsed ? `ok ${parsed.length}` : "fallback");
+  console.log(parsed ? `ok ${parsed.length}${missed.length ? ` missed ${missed.length}` : ""}` : "fallback");
 }
 
 // 대화(스레드) 묶음: 제목에서 Re:/RE:/FW:/Fwd:/회신/전달 을 떼고 같은 제목끼리 묶는다 (토큰 사용 없음)
@@ -1442,6 +1483,12 @@ function renderWeekly(ds, fontHref) {
 .wbar .wnote{flex:1 1 280px;min-width:0;height:44px;min-height:0}
 .wbar .sp{flex:1 0 0}
 .wstatus{flex-basis:100%;margin:0;font-size:14px;color:var(--primary-text)}
+.wvers{flex-basis:100%;font-size:14px;color:var(--text-muted)}
+.wvers summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+.wvers ul{list-style:none;margin:var(--space-2) 0 0;padding:0;max-height:240px;overflow:auto}
+.wvers li{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) 0;border-top:1px solid var(--border)}
+.wvers .wv-t{flex:1 1 auto;min-width:0;color:var(--text)}
+.wvers .btn{min-height:0;height:32px;padding:0 var(--space-3);font-size:13px}
 /* 한 일 기록 탭 */
 .lhead{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-4)}
 .lhead h2{margin:0;font-size:20px;line-height:28px}
@@ -1480,9 +1527,11 @@ function renderWeekly(ds, fontHref) {
     <input class="input wnote" id="wnote" maxlength="500" placeholder="다시 만들 때 요청 (예: 12/10 서버 점검 넣어 줘)" aria-label="다시 만들 때 추가 요청">
     <button type="button" class="btn secondary" id="wregen">다시 만들기</button>
     <span class="sp"></span>
+    <button type="button" class="btn ghost" id="wsave">버전 저장</button>
     <button type="button" class="btn ghost" id="wreset" hidden>처음 초안으로</button>
     <button type="button" class="btn primary" id="wdown">엑셀 받기</button>
     <p class="wstatus" id="wstatus" hidden role="status"></p>
+    <details class="wvers" id="wvers" hidden><summary>저장한 버전 <span id="wverN">0</span>개</summary><ul id="wverList"></ul></details>
   </div>` : `<div class="card"><p class="wempty">아직 초안이 없어요. ${when}에 한 일 기록과 메일·할 일로 다음 보고서 초안을 만들어요.</p></div>`}
   </section>
 </div>

@@ -567,17 +567,24 @@ async function summarize() {
 
     fs.writeFileSync(P("last-summary.txt"), summary, "utf8");
     const ing = nodeBuild("ingest", P("last-summary.txt"), chunkFile);
-    if (!/ok \d+/.test(ing.stdout || "")) log(`요약 형식 오류(원문 보관): ${(ing.stdout || ing.stderr || "").trim().slice(0, 200)}`);
+    const sum = readJson(P("last-ingest.json"), null);
+    // 요약을 못 받은 메일은 첨부를 지우지 않고 대기열 끝에 다시 넣어 한 번 더 요약한다 (두 번째도 실패하면 안내만 남김)
+    const missed = new Set((sum && sum.missed) || []), again = chunk.filter((it) => missed.has(it.dir) && !it.retried).map((it) => ({ ...it, retried: true }));
+    if (!/ok \d+/.test(ing.stdout || "") || missed.size) {
+      log(`요약 형식 오류: ${(ing.stdout || ing.stderr || "").trim().split("\n")[0].slice(0, 200)}${again.length ? ` · ${again.length}통 다시 요약` : ""}`);
+      try { fs.copyFileSync(P("last-summary.txt"), P("last-summary-bad.txt")); } catch {}
+    }
+    const retrying = new Set(again.map((it) => it.dir));
 
-    for (const it of chunk) keepAttText(it); // 대시보드에서 볼 첨부 글자 남기기
+    for (const it of chunk) if (!retrying.has(it.dir)) keepAttText(it); // 대시보드에서 볼 첨부 글자 남기기
     for (const it of chunk) { // 첨부(원본·추출 텍스트) 삭제
+      if (retrying.has(it.dir)) continue;
       try { for (const f of fs.readdirSync(it.dir)) if (f.startsWith("att_")) rm(path.join(it.dir, f)); } catch {}
     }
-    items = items.slice(chunk.length);
+    items = items.slice(chunk.length).concat(again);
     saveJson(PENDING, items); // 끝난 묶음은 대기열에서 빼기
     doneCount += chunk.length;
 
-    const sum = readJson(P("last-ingest.json"), null);
     if (sum) { workAll.push(...(sum.work || [])); tasksAll += sum.tasks || 0; promoAll += sum.promo || 0; dangerAll.push(...(sum.danger || [])); }
     else workAll.push(...chunk.map((c) => c.subject));
     const dangerSet = new Set((sum && sum.dangerUnids) || []);
@@ -591,6 +598,7 @@ async function summarize() {
     notify(`⚠️ 의심 메일 ${dangerAll.length}통 · 링크와 첨부를 열지 마세요`, `${dangerAll.join(" / ")}\n대시보드에서 근거를 확인하고 의심 해제 또는 위험 표시를 해 주세요.`, DASHBOARD);
     log(`의심 메일 경고: ${dangerAll.join(", ")}`);
   }
+  workAll = [...new Set(workAll)]; // 다시 요약한 메일이 두 번 들어가지 않게
   if (workAll.length) notify(`그룹웨어 새 메일 ${workAll.length}통${tasksAll ? ` · 할 일 ${tasksAll}개` : ""}`, workAll.join(" / "), DASHBOARD);
   else if (promoAll) log(`광고·뉴스레터 ${promoAll}통만 수신 - 알림 생략`);
 }

@@ -44,12 +44,28 @@ test("ingest: 앞에 잡담이 섞인 출력도 읽고, 알림용 요약을 남�
   assert.equal(ing.tasks, 1, "지켜볼 일은 할 일 수에서 뺀다");
 });
 
-test("ingest: 형식이 깨지면 원문을 남긴다", () => {
+test("ingest: 형식이 깨지면 원문 대신 안내를 남기고, 다시 요약할 메일로 알린다", () => {
   fs.writeFileSync(path.join(root, "bad.txt"), "죄송해요, 요약을 못 했어요");
   const p2 = path.join(root, "p2.json");
   fs.writeFileSync(p2, JSON.stringify([{ dir: "/x/inbox/20261119-1000_깨짐", subject: "깨짐", when: `${today} 10:00` }]));
   assert.match(build("ingest", path.join(root, "bad.txt"), p2).stdout, /fallback/);
-  assert.match(read("data/mails.json").find((m) => m.subject === "깨짐").oneLine, /형식 오류/);
+  const m = read("data/mails.json").find((x) => x.subject === "깨짐");
+  assert.match(m.oneLine, /요약을 만들지 못했어요/);
+  assert.deepEqual(m.points, [], "Claude 원문을 핵심 내용에 넣지 않는다");
+  assert.deepEqual(read("last-ingest.json").missed, ["/x/inbox/20261119-1000_깨짐"]);
+});
+
+test("ingest: 한 통에 코드가 섞여도 메일마다 따로 읽어 살리고, 빠진 메일만 다시 요약 대상으로", () => {
+  const p3 = path.join(root, "p3.json"), dirs = ["/x/inbox/20261119-1100_가", "/x/inbox/20261119-1110_나", "/x/inbox/20261119-1120_다"];
+  fs.writeFileSync(p3, JSON.stringify(dirs.map((d, i) => ({ dir: d, subject: "제목" + i, when: `${today} 11:${i}0` }))));
+  const ok = JSON.stringify({ dir: dirs[0], date: today, time: "11:00", subject: "제목0", category: "work", oneLine: "첫 메일", related: [] });
+  const bad = `{"dir":"${dirs[1]}","date":"${today}","time":"11:10","subject":"제목1","category":"work","oneLine":"둘째 메일","related":["r1"].map(function(x){return {"id":x,"why":"관련"}}),"series":null}`;
+  fs.writeFileSync(path.join(root, "mixed.txt"), "[" + ok.replace("첫 메일", "첫\t메일") + "," + bad + "]"); // 문자열 안 탭(첨부 표 옮겨 적기)도 읽는다
+  assert.match(build("ingest", path.join(root, "mixed.txt"), p3).stdout, /ok 2 missed 1/);
+  const mails = read("data/mails.json");
+  assert.equal(mails.find((x) => x.subject === "제목0").oneLine, "첫\t메일");
+  assert.equal(mails.find((x) => x.subject === "제목1").oneLine, "둘째 메일");
+  assert.deepEqual(read("last-ingest.json").missed, [dirs[2]]);
 });
 
 test("render: 글꼴은 링크, 데이터 속 태그는 이스케이프", () => {
