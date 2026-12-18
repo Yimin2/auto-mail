@@ -316,6 +316,8 @@ async function collect() {
   for (const f of res.failed || []) log(`메일 읽기 실패 ${f.tries}회째(다음 실행에 다시 시도): ${f.subject} - ${f.why}`);
   for (const f of res.skipped || []) log(`메일 읽기 계속 실패해 건너뜀: ${f.subject} - ${f.why}`);
   if ((res.skipped || []).length) notify(`메일 ${res.skipped.length}통을 가져오지 못했어요`, `${res.skipped.map((f) => f.subject).join(" / ")}\n그룹웨어에서 직접 확인해 주세요.`);
+  // 보낸 편지함에 새로 보낸 메일이 있으면 '답장함' 표시가 바로 바뀌게 대시보드를 다시 만든다 (새 메일이 있으면 어차피 다시 만듦)
+  if (res.sentNew && !res.newMails.length) { log(`보낸 메일 ${res.sentNew}통 확인 · 답장 표시 갱신`); nodeBuild("render"); }
   if (res.newMails.length) {
     log(`새 메일 ${res.newMails.length}통 수집`);
     for (const rc of res.readCheck || []) log(`  읽음상태 진단: 수집 전 ${rc.before ? "읽음" : "미확인"} -> 후 ${rc.after ? "읽음" : rc.after === false ? "미확인" : "?"} | ${rc.subject}`);

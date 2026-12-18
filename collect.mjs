@@ -240,11 +240,12 @@ try {
         const sl = JSON.parse((await page.fetch(`${MAILDB}/api/data/collections/name/($sent_all_portal)?ps=30&page=0`, { timeout: 30000 })).body);
         if (Array.isArray(sl)) {
           const SENT = `${ROOT}/data/sent.json`, old = await readJson(SENT, []), byId = new Map(old.map((x) => [x.unid, x]));
-          for (const x of sl) if (x["@unid"] && !byId.has(x["@unid"])) byId.set(x["@unid"], { unid: x["@unid"], at: x._created || null, subject: String(x._subject || "").slice(0, 200), to: cn(String(x._address || "").split(/[,;]\s*/)).join(", ").slice(0, 200) });
+          let added = 0;
+          for (const x of sl) if (x["@unid"] && !byId.has(x["@unid"]) && ++added) byId.set(x["@unid"], { unid: x["@unid"], at: x._created || null, subject: String(x._subject || "").slice(0, 200), to: cn(String(x._address || "").split(/[,;]\s*/)).join(", ").slice(0, 200) });
           const all = [...byId.values()].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 500);
           await fs.mkdir(`${ROOT}/data`, { recursive: true });
           await fs.writeFile(SENT, JSON.stringify(all), "utf8");
-          state.sentAt = new Date().toISOString(); result.sent = sl.length;
+          state.sentAt = new Date().toISOString(); result.sent = sl.length; result.sentNew = added;
         }
       } catch (err) { result.sentError = String(err?.message || err).slice(0, 120); }
     }
