@@ -559,7 +559,11 @@ async function summarize() {
         const until = new Date(Date.now() + PAUSE_MINUTES * 60000);
         saveJson(FAIL_FILE, { count, pausedUntil: until.toISOString() });
         log(`요약 ${PAUSE_MINUTES}분 휴식 (~${pad(until.getHours())}:${pad(until.getMinutes())})`);
-        if (count === FAIL_LIMIT) notify("메일 요약이 계속 실패하고 있어요", `${msg}\n${pad(until.getHours())}:${pad(until.getMinutes())}에 다시 시도해요. 메일 수집은 계속돼요.`);
+        // 로그인 만료는 기다려도 풀리지 않으므로, 할 일을 알려 준다
+        const authGone = /Failed to authenticate|auth login|not logged in|OAuth token/i.test(msg);
+        if (count === FAIL_LIMIT || (authGone && count % 24 === 0)) notify(authGone ? "Claude 로그인이 만료돼 메일 요약이 멈췄어요" : "메일 요약이 계속 실패하고 있어요",
+          authGone ? `터미널에서 ${claude} auth login 을 실행해 다시 로그인해 주세요. 메일 수집은 계속되고, 로그인하면 밀린 메일을 요약해요.`
+            : `${msg}\n${pad(until.getHours())}:${pad(until.getMinutes())}에 다시 시도해요. 메일 수집은 계속돼요.`);
       } else saveJson(FAIL_FILE, { count, pausedUntil: null });
       break;
     }

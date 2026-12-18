@@ -476,37 +476,57 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .done-acc .body{padding:0}
 .done-acc .task{padding-left:var(--space-5);padding-right:var(--space-5)}
 .day{font-size:14px;line-height:22px;font-weight:700;color:var(--text-muted);margin:var(--space-6) 0 var(--space-2)}
-.mails summary{min-height:auto;padding:12px var(--space-5);align-items:flex-start;gap:var(--space-4);font-weight:400}
-.mails .m-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.mails .m-head{display:flex;align-items:center;gap:var(--space-2);min-width:0}
-.mails .m-subj{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.mails .m-dot{width:8px;height:8px;border-radius:50%;flex:none}
-.mails .m-dot.danger{background:var(--danger)}.mails .m-dot.warning{background:var(--warning)}
-.mails details.low .m-subj{font-weight:500;color:var(--text-muted)}
-.mails .m-sub{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--space-3);min-width:0;padding-left:16px;font-size:14px;line-height:22px}
-.mails .m-sub .m-one{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mails .m-ser{color:var(--text-muted);opacity:1;font-size:13px}
-.mails .m-meta{display:flex;gap:0;flex:none;margin-left:auto;white-space:nowrap;color:var(--text-muted);font-size:13px;font-variant-numeric:tabular-nums}
-.mails .m-ic{display:inline-flex;align-items:center;gap:3px;padding:0;line-height:20px;white-space:nowrap}
-.mails .m-ic svg{flex:none}
-.mails .m-slot{display:inline-flex;justify-content:flex-end;width:38px}
-.mails .m-cnt{flex:none;margin-left:var(--space-2);padding:0 7px;border:1px solid var(--border);border-radius:999px;font-size:12px;font-weight:700;line-height:20px;color:var(--text-muted)}
-.mails .m-newc{flex:none;margin-left:var(--space-1);padding:0 7px;border-radius:999px;background:var(--primary);color:var(--on-primary,#fff);font-size:12px;font-weight:700;line-height:20px}
-.mails .m-sum{display:inline-block;padding:0 6px;margin-right:2px;border-radius:var(--radius-sm,4px);background:var(--primary-subtle,#e8f0fe);color:var(--primary-text);font-size:12px;font-weight:700;line-height:18px;vertical-align:1px}
-.mails .m-task{font-size:13px;line-height:20px;font-weight:700;padding:1px 8px;border-radius:var(--radius-full);background:var(--primary-subtle);color:var(--primary-subtle-text);white-space:nowrap}
-.mails .m-tags{padding-left:16px}
+.day .n{font-weight:600;margin-left:2px}
+.day-new{display:flex;align-items:center;justify-content:space-between;color:var(--text)}
+.day-new .btn{min-height:0;height:32px;padding:0 var(--space-3);font-size:14px;font-weight:500}
+/* 목록 한 통: 시각 칸 | 보낸 사람·제목·요약 | 꼬리표 */
+.mails summary{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:start;gap:0 var(--space-4);min-height:auto;padding:14px var(--space-5) 14px var(--space-4);font-weight:400;position:relative}
+.mails .m-time{display:flex;flex-direction:column;align-items:flex-end;font-size:14px;line-height:24px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mails .m-date{font-size:13px;line-height:18px}
+.mails .m-newl{font-size:12px;line-height:18px;font-weight:700;color:var(--text)}
+.mails .m-main{min-width:0;display:flex;flex-direction:column}
+.mails .m-who{font-size:14px;line-height:24px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mails .m-who b{color:var(--text);font-weight:600}
+.mails .m-subj{font-size:16px;line-height:24px;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mails .m-pre{font-size:13px;font-weight:500;color:var(--text-muted);margin-right:6px}
+.mails .m-cnt{font-size:13px;font-weight:500;color:var(--text-muted)}
+.mails .m-one{margin-top:2px;font-size:14px;line-height:22px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mails .m-ser{font-size:13px}
+.mails details.low .m-subj{color:var(--text-muted)}
+.mails .m-tags{display:flex;flex-direction:column;align-items:flex-end;gap:4px;padding-top:2px}
+.mails .m-tag{font-size:12px;line-height:20px;padding:0 8px;border:1px solid var(--border-strong);border-radius:var(--radius-full);color:var(--text-muted);white-space:nowrap}
+.mails .m-tag.task{border-color:var(--text);color:var(--text);font-weight:600}
+.mails .m-tag.warn{border-color:var(--warning-border);color:var(--warning-text);font-weight:600}
+.mails .m-tag.danger{border-color:var(--danger-border);color:var(--danger-text);font-weight:600}
+/* 새 메일: 색 대신 왼쪽 막대 · '새' 글자 · 굵은 제목 */
+.mails details.new>summary::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--text)}
+.mails details.new .m-subj{font-weight:700}
+.mails details.new .m-time>span:first-child{color:var(--text);font-weight:700}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.mails .m-one{color:var(--text-muted)}
-.mails .m-tags{display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:2px}
-.mails .m-side{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-2);flex:none;min-width:136px;color:var(--text-muted);font-size:14px;line-height:22px;font-variant-numeric:tabular-nums;padding-top:2px}
-.mails summary>span[aria-hidden]{display:none}
-.mails .m-side .chev{display:inline-block;transition:transform var(--duration-base) var(--ease-out)}
-.mails details[open] .m-side .chev{transform:rotate(180deg)}
-@media (max-width:640px){.mails .m-slot{width:30px}.mails .m-side{min-width:96px}.mails .m-side .m-task{font-size:0}.mails .m-side .m-task::before{content:attr(data-n);font-size:12px}}
-.mails .body{color:var(--text);display:flex;flex-direction:column;gap:var(--space-3)}
+@media (max-width:640px){.mails summary{grid-template-columns:44px minmax(0,1fr);padding-right:var(--space-4)}.mails .m-tags{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:center;padding-top:var(--space-2)}}
+/* 펼친 메일: 글 폭을 묶고 덩어리 사이를 넉넉히 */
+.acc.mails .body{color:var(--text);display:flex;flex-direction:column;gap:var(--space-6);padding-left:calc(56px + var(--space-4) + var(--space-4))}
+.mails .body>*{max-width:720px}
+.mails .body>.from-row{max-width:none}
+@media (max-width:640px){.acc.mails .body{padding-left:var(--space-4)}}
 .mails .from{font-size:14px;line-height:22px;color:var(--text-muted)}
-.mails .blk h3{margin:0 0 var(--space-1);font-size:14px;line-height:22px;font-weight:700;color:var(--text-muted)}
-.mails .blk ul{margin:0;padding-left:var(--space-5)}
+.mails .from b{color:var(--text)}
+.mails .blk h3{margin:0 0 var(--space-2);font-size:13px;line-height:20px;font-weight:700;color:var(--text-muted)}
+.mails .blk ul{margin:0;padding-left:var(--space-5);font-size:16px;line-height:28px}
+.mails .fold{border:1px solid var(--border);border-radius:var(--radius-md)}
+.mails .fold>summary{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-4);font-size:15px;font-weight:600;cursor:pointer;list-style:none}
+.mails .fold>summary::-webkit-details-marker{display:none}
+.mails .fold>summary .hint{font-weight:400}
+.mails .fold .fold-in{padding:0 var(--space-4) var(--space-4)}
+.mails .t-more>summary{display:inline-block;margin-top:var(--space-2);font-size:14px;color:var(--primary-text);cursor:pointer;list-style:none}
+.mails .t-more>summary::-webkit-details-marker{display:none}
+.mails .t-more[open]>summary{display:none}
+.mails .warn-box{display:flex;flex-direction:column;gap:var(--space-3)}
+.mails .w-more>summary,.mails .t-more>summary{padding:0;min-height:0}
+.mails .w-more>summary{display:inline-block;font-size:14px;color:var(--primary-text);cursor:pointer;list-style:none}
+.mails .w-more>summary::-webkit-details-marker{display:none}
+.mails .w-more .blk{margin-top:var(--space-2)}
+.mails .w-more ul{font-size:14px;line-height:22px;color:var(--text-muted)}
 .mails .blk li+li{margin-top:var(--space-1)}
 .from-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap}
 .from-row .btn{text-decoration:none}
@@ -542,6 +562,10 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .t-flow li{display:flex;gap:var(--space-4);padding:var(--space-2) 0 var(--space-2) var(--space-4);position:relative}
 .t-flow li::before{content:"";position:absolute;left:-6px;top:15px;width:10px;height:10px;border-radius:var(--radius-full);background:var(--border-strong)}
 .t-flow li.now::before{background:var(--primary)}
+.t-flow .t-body{flex:1 1 auto;min-width:0}
+.t-flow .t-link{color:inherit;text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
+.t-flow .t-link:hover{color:var(--primary-text);text-decoration-color:currentColor}
+.t-flow .t-link:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:var(--radius-sm)}
 .t-when{flex:none;width:96px;font-size:14px;line-height:22px;font-weight:700;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .t-body{display:flex;flex-direction:column;min-width:0}
 .t-sub{font-size:14px;line-height:22px;color:var(--text-muted)}
@@ -604,13 +628,17 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
   .mails summary{padding:var(--space-4)}
 }`;
 
+// 그룹웨어 메일 보기 주소 (메일 url 의 unid 로 만든다. 없으면 null)
+function gwUrlOf(m) {
+  const unid = (String((m && m.url) || "").match(/\/0\/([0-9A-Fa-f]{32})/) || [])[1];
+  return unid && CFG.mailViewPath ? GW + CFG.mailViewPath.replace("{mailDb}", CFG.mailDb).replace("{unid}", unid) : null;
+}
 function render() {
   const mails = readJson(DATA, []);
   // 그룹웨어 메일 보기 주소 (포털 wfrmpage 가 메일 문서를 팝업 화면으로 감싸서 보여줌)
   for (const m of mails) {
     if (isReceipt(m.subject)) delete m.series; // 읽음 확인 메일은 묶음 표시 없이 (화면용 사본에서만)
-    const unid = (String(m.url || "").match(/\/0\/([0-9A-Fa-f]{32})/) || [])[1];
-    m.gwUrl = unid && CFG.mailViewPath ? GW + CFG.mailViewPath.replace("{mailDb}", CFG.mailDb).replace("{unid}", unid) : null;
+    m.gwUrl = gwUrlOf(m);
   }
   // 예전에 의심 해제한 것과 같은 이유뿐인 경고는 화면에서 '주의(예전에 해제한 이유)'로 낮춘다 (판정하지 않은 메일만)
   { const flag = readJson(`${ROOT}/data/marks.json`, {}).flag || {}, all = allMails();
@@ -639,7 +667,7 @@ function render() {
     const latest = arr.find((m) => inDash.has(m.id));
     if (!latest) continue;
     for (const m of arr) { cardOf.set(m.id, latest.id); groupOf.set(m.id, arr); }
-    const rows = arr.map((m) => ({ id: m.id, date: m.date, time: m.time, from: m.from, oneLine: m.oneLine, threadNew: m.threadNew || [], here: inDash.has(m.id) }));
+    const rows = arr.map((m) => ({ id: m.id, date: m.date, time: m.time, from: m.from, oneLine: m.oneLine, threadNew: m.threadNew || [], here: inDash.has(m.id), gw: gwUrlOf(m) }));
     // 인용으로만 확인된 메일: 받은 메일과 날짜·보낸 사람이 같고 시각이 같으면(시각을 모르면 날짜·이름만) 같은 메일로 보고 뺀다
     const same = (a, b) => a.date === b.date && nameOf(a.from) === nameOf(b.from) && (!a.time || !b.time || a.time === b.time);
     for (const m of arr) for (const q of m.quoted || []) {
@@ -712,7 +740,7 @@ function render() {
 
   <div class="col">
   <div class="pane" data-pane="mails" id="paneMails">
-  <div class="sec"><h2>받은 메일</h2><span class="hint">눌러서 자세히 보기</span></div>
+  <div class="sec"><h2>받은 메일</h2><span class="hint" id="mailsLead">눌러서 자세히 보기</span></div>
   <div id="mails"></div>
   <div class="acc promo-acc" id="promo"></div>
   </div>
@@ -1000,9 +1028,12 @@ function warnBlock(m, fl, wTitle){
     '<button type="button" class="act" data-flag="'+esc(m.id)+'" data-v="">되돌리기</button></div>';
   if(fl === "danger") return riskList(m) + '<div class="flag-actions">'+reportBtn(m)+'</div>' + '<div class="banner danger" role="alert">'+ICON.warn+'<div class="txt"><strong>위험 메일로 표시했어요 · '+when+'</strong>링크를 누르거나 코드를 입력하지 마세요. 정보보안 담당자에게 신고하면 좋아요.</div>'+
     '<button type="button" class="act" data-flag="'+esc(m.id)+'" data-v="">되돌리기</button></div>';
-  return '<div class="banner warning" role="alert">'+ICON.warn+'<div class="txt"><strong>'+esc(wTitle)+' · 확인이 필요해요</strong>'+why+'</div></div>'+riskList(m)+
+  // 확인 전: 경고 한 덩어리 = 이유 한 줄 + 자동 검사 근거(접힘) + 판정 버튼
+  const rl = riskList(m).replace(/<h3>[^<]*<[/]h3>/, "");
+  return '<div class="warn-box"><div class="banner warning" role="alert">'+ICON.warn+'<div class="txt"><strong>'+esc(wTitle)+' · 확인이 필요해요</strong>'+why+'</div></div>'+
+    (rl ? '<details class="w-more"><summary>자동 검사 근거 보기</summary>'+rl+'</details>' : '')+
     '<div class="flag-actions"><button type="button" class="btn outline" data-flag="'+esc(m.id)+'" data-v="safe">의심 해제하기</button>'+
-    '<button type="button" class="btn secondary" data-flag="'+esc(m.id)+'" data-v="danger">위험으로 표시하기</button>'+reportBtn(m)+'</div>';
+    '<button type="button" class="btn secondary" data-flag="'+esc(m.id)+'" data-v="danger">위험으로 표시하기</button>'+reportBtn(m)+'</div></div>';
 }
 const LV = {high:['danger','중요'], mid:['warning','보통'], low:['','참고']};
 const MI = { // 목록용 작은 아이콘 (대화·관련 대화·첨부)
@@ -1017,68 +1048,102 @@ function sameAsSubject(one, subj){
   if(!a.length) return true;
   return a.filter(w => b.includes(w)).length / a.length >= 0.7;
 }
+// 제목 정리: 앞의 Re:/FW:/[말머리] 를 떼어 작은 글씨(pre)로, 실제 제목(main)은 크게 보여 준다
+function cleanSubj(s){
+  const orig = String(s || "").trim();
+  let t = orig, re = false, fw = false, rd = false; const tags = [];
+  for(let i = 0; i < 12; i++){
+    const mm = t.match(/^(re|fw|fwd|회신|전달|읽음)[ ]*[:_][ ]*/i);
+    if(mm){ if(mm[1] === "읽음") rd = true; else if(/^(fw|fwd|전달)$/i.test(mm[1])) fw = true; else re = true; t = t.slice(mm[0].length); continue; }
+    if(t.startsWith("[")){
+      const j = t.indexOf("]");
+      if(j > 0 && j < 40 && j < t.length - 1){ const tag = t.slice(1, j).trim(); if(tag) tags.push(tag); t = t.slice(j + 1).replace(/^[ ]*[-–·:][ ]*/, "").trim(); continue; }
+    }
+    break;
+  }
+  if(t.startsWith("[") && t.endsWith("]")) t = t.slice(1, -1).trim();
+  if(!t) return { pre: "", main: orig };
+  const pre = [rd ? "읽음 확인" : "", re ? "회신" : "", fw ? "전달" : ""].filter(Boolean).concat([...new Set(tags)]).join(" · ");
+  return { pre, main: t };
+}
+// 새 메일 = 기준 시각 뒤에 왔고 아직 펼쳐 보지 않은 메일 (펼치면 읽은 것으로 기록 · 새로 고쳐도 유지)
+const openedMap = store.get("gwmail.opened") || {};
+let NEW_BASE = store.get("gwmail.newBase");
+function newBase(){
+  if(NEW_BASE) return NEW_BASE;
+  const top = listMails()[0];
+  NEW_BASE = SEEN0 || (top ? top.date + " " + top.time : "0"); store.set("gwmail.newBase", NEW_BASE);
+  return NEW_BASE;
+}
+const isNewMail = m => !openedMap[m.id] && (m.date + " " + m.time) > newBase();
+function markOpened(ids){
+  const now = new Date().toISOString(), keep = new Set(MAILS.map(x => x.id));
+  for(const id of ids) openedMap[id] = now;
+  for(const id of Object.keys(openedMap)) if(!keep.has(id)) delete openedMap[id]; // 대시보드에서 빠진 메일 기록은 정리
+  store.set("gwmail.opened", openedMap);
+}
+const openTaskN = m => (m.tasks||[]).filter(t => !t.superseded && t.kind !== "watch" && !doneMap[t.id]).length + customOf(m).filter(t => !doneMap[t.id]).length;
 function mailItem(m, prefix){
-  // 목록 한 통 = 2줄: [중요도 점] 제목 · (할 일 배지) 시각 / 요약(+반복 메일 이름) · 대화·관련·첨부 아이콘 숫자
-  // 의심·보안 경고가 있을 때만 셋째 줄에 배지를 보여 준다
-  const tags = [];
+  // 목록 한 통 = 시각 칸 + 세 줄(보낸 사람 / 제목 / 요약) + 오른쪽 꼬리표(보안 확인·할 일, 최대 2개)
   const th = THREADS[m.id];
-  const nTask = (m.tasks||[]).length + (customMap[m.id]||[]).length;
   const rel = RELATED[m.id] || [];
   const sN = m.series && m.series.name ? (SERIES_N[m.series.name] || 1) : 0;
   const nAtt = (m.attachments||[]).length;
-  const mi = (svg, n, label) => '<span class="m-ic" role="img" aria-label="'+label+'" title="'+label+'">'+svg+'<span aria-hidden="true">'+n+'</span></span>';
-  // 대화·링크·첨부는 늘 같은 자리(칸)에 둔다: 없는 칸도 비워 두어 줄마다 아이콘이 세로로 맞는다
-  const nMail = th ? th.filter(r => r.id).length : 0; // 묶인 메일이 2통 이상이면 제목 옆 "N통" 표시로 대신하고 대화 아이콘은 비운다
-  const slots = [th && nMail < 2 ? mi(MI.chat, th.length, "대화 "+th.length+"통") : "", rel.length ? mi(MI.link, rel.length, "관련 대화 "+rel.length) : "", nAtt ? mi(MI.clip, nAtt, "첨부 "+nAtt) : ""];
-  const meta = slots.some(Boolean) ? slots.map((x) => '<span class="m-slot">'+x+'</span>').join("") : "";
   const seriesTxt = sN ? esc(m.series.name)+(sN > 1 ? ' · '+sN+'회차' : '') : "";
   // 대화 정리: 대화 안에서 가장 최근에 만든 정리(회신 결과 모음)를 요약 줄에 보여 준다
   const tsMail = [m].concat((th || []).map(r => r.id && MAILS.find(x => x.id === r.id))).filter(x => x && x.threadSum && x.threadSum.length).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0];
   const tSum = th && th.length > 1 && tsMail ? tsMail.threadSum : null;
-  // 묶인 대화: 제목 옆에 몇 통인지, 지난번에 본 뒤로 새로 온 회신이 몇 통인지 보여 준다
   const thMails = th && th.length > 1 ? th.filter(r => r.id) : [];
-  const thNew = SEEN0 ? thMails.filter(r => (r.date + " " + r.time) > SEEN0).length : 0;
-  const thLast = thMails[0] ? (thMails[0].from || "").split("·")[0].trim() : "";
-  const thBadge = thMails.length > 1 ? '<span class="m-cnt" title="같은 대화 '+thMails.length+'통이 한 줄로 묶여 있어요'+(thLast ? ' · 마지막 '+esc(thLast)+' '+esc(thMails[0].time) : '')+'">'+thMails.length+'통</span>'+(thNew ? '<span class="m-newc">새 '+thNew+'</span>' : '') : "";
-  const one = tSum ? '<span class="m-sum">정리</span> '+esc(tSum.join(" · ")) : sameAsSubject(m.oneLine, m.subject) ? "" : esc(m.oneLine);
+  const one = tSum ? esc(tSum.join(" · ")) : sameAsSubject(m.oneLine, m.subject) ? "" : esc(m.oneLine);
   const fl = flagOf(m), wTitle = m.warning ? m.warning.split(":")[0] : "";
-  if(m.warning) tags.push(
-    fl === "safe" ? '<span class="badge success"><span class="dot"></span>의심 해제</span>' :
-    fl === "danger" ? '<span class="badge danger"><span class="dot"></span>위험 메일</span>' :
-    '<span class="badge warning"><span class="dot"></span>'+esc(wTitle)+' · 확인 필요</span>');
-  if(!m.warning && m.risk && m.risk.level === "mid" && !m.risk.known) tags.push('<span class="badge warning"><span class="dot"></span>보안 주의</span>');
-  if(m.replied) tags.push('<span class="badge success" title="보낸 편지함에 '+esc(m.replied)+' 답장이 있어요"><span class="dot"></span>답장함 '+esc(m.replied.split(" ")[0])+'</span>');
   // 대화로 묶이면 앞선 메일은 목록에서 숨는다. 그 메일에 의심 경고가 있으면 이 카드에서 판정할 수 있게 함께 보여 준다
   const tw = (th || []).filter(it => it.id !== m.id).map(it => MAILS.find(x => x.id === it.id)).filter(x => x && x.warning);
   const twOpen = tw.filter(x => !flagOf(x)).length;
-  if(twOpen && !(m.warning && !fl)) tags.push('<span class="badge warning"><span class="dot"></span>대화 속 의심 메일 '+twOpen+'통 · 확인 필요</span>');
   const threadWarn = tw.filter(x => !flagOf(x)).map(x => '<div class="blk"><h3>대화 속 앞선 메일 · '+esc(md(x.date))+' '+esc(x.time)+' · '+esc((x.from||"").split("·")[0].trim())+'</h3></div>'+
     warnBlock(x, flagOf(x), x.warning.split(":")[0])).join("");
+  const tags = [];
+  if(m.warning && fl === "danger") tags.push('<span class="m-tag danger">위험 메일</span>');
+  else if((m.warning && !fl) || twOpen) tags.push('<span class="m-tag warn">보안 확인 필요</span>');
+  const nOpen = openTaskN(m);
+  if(nOpen) tags.push('<span class="m-tag task">할 일 '+nOpen+'</span>');
   const blk = (title, arr) => arr && arr.length ? '<div class="blk"><h3>'+title+'</h3><ul>'+arr.map(x => '<li>'+x+'</li>').join("")+'</ul></div>' : "";
-  const dot = m.importance === "high" ? '<span class="m-dot danger" aria-hidden="true"></span><span class="vh">중요</span>' : m.importance === "low" ? '<span class="m-dot none" aria-hidden="true"></span>' : '<span class="m-dot warning" aria-hidden="true"></span><span class="vh">보통</span>';
-  return '<details id="'+esc((prefix || "")+m.id)+'"'+(m.importance === "low" ? ' class="low"' : '')+'><summary>'+
-    '<span class="m-main"><span class="m-head">'+dot+'<span class="m-subj">'+esc(m.subject)+'</span>'+thBadge+'</span>'+
-    ((one || seriesTxt || meta) ? '<span class="m-sub"><span class="m-one">'+one+(one && seriesTxt ? ' · ' : '')+(seriesTxt ? '<span class="m-ser">'+seriesTxt+'</span>' : '')+'</span>'+(meta ? '<span class="m-meta">'+meta+'</span>' : '')+'</span>' : '')+
-    (tags.length?'<span class="m-tags">'+tags.join("")+'</span>':"")+'</span>'+
-    '<span class="m-side">'+(nTask ? '<span class="m-task" data-n="'+nTask+'">할 일 '+nTask+'</span>' : '')+(prefix ? esc(md(m.date))+' ' : '')+esc(m.time)+'<span class="chev" aria-hidden="true">⌄</span></span><span aria-hidden="true"></span>'+
-    '</summary><div class="body"><div class="from-row"><span class="from">보낸 사람 · '+esc(m.from)+'</span>'+
+  const who = String(m.from || ""), wi = who.indexOf("·");
+  // "이름" <주소> 꼴이면 이름만 (이름이 없으면 주소)
+  const plain = x => { const t = x.replace(/<[^>]*>/g, "").replace(/["']/g, "").trim(); return t || (x.match(/<([^>]*)>/) || [])[1] || x.trim(); };
+  const wName = plain(wi >= 0 ? who.slice(0, wi) : who), wOrg = wi >= 0 ? plain(who.slice(wi + 1)) : "";
+  const cs = cleanSubj(m.subject), isNew = !prefix && isNewMail(m);
+  const sub = [one, seriesTxt ? '<span class="m-ser">'+seriesTxt+'</span>' : "", nAtt ? '첨부 '+nAtt : ""].filter(Boolean).join(" · ");
+  // 대화 흐름: 최근 2통만 펼쳐 두고 나머지는 접어 둔다
+  const flowRow = (it, i) => '<li class="'+(i===0?"now":"")+'"><span class="t-when">'+esc(md(it.date))+' '+esc(it.time)+'</span><span class="t-body">'+(it.gw ? '<a class="t-link" href="'+esc(it.gw)+'" target="_blank" rel="noopener" title="이 메일 원본을 그룹웨어에서 열어요">' : '')+'<b>'+esc((it.from||"").split("·")[0].trim())+'</b> '+esc(it.oneLine)+(it.gw ? '</a>' : '')+
+    (it.threadNew.length ? '<span class="t-sub">새 내용: '+it.threadNew.map(esc).join(" · ")+'</span>' : '')+
+    (it.quoted ? '<span class="t-sub">받은편지함에는 없고 인용으로만 확인</span>' : it.here ? '' : '<span class="t-sub">월별 보관 파일에 있어요</span>')+'</span></li>';
+  const flow = th ? '<div class="blk"><h3>대화 흐름 · '+th.length+'통</h3><ol class="t-flow">'+th.slice(0, 2).map(flowRow).join("")+'</ol>'+
+    (th.length > 2 ? '<details class="t-more"><summary>나머지 '+(th.length - 2)+'통 더 보기</summary><ol class="t-flow">'+th.slice(2).map((it, i) => flowRow(it, i + 2)).join("")+'</ol></details>' : '')+'</div>' : '';
+  // 답장 초안: 길어서 기본은 접어 둔다 (만드는 중이면 펼침)
+  const rb = replyBlock(m), nLine = m.reply ? m.reply.split(String.fromCharCode(10)).length : 0;
+  const reply = rb ? '<div class="blk"><details class="fold" id="'+esc((prefix || "")+m.id)+'-reply"'+(draftPending(m) ? ' open' : '')+'><summary>답장 초안<span class="hint">'+(m.reply ? nLine+'줄 · 펼치기' : '아직 없음 · 만들기')+'</span></summary><div class="fold-in">'+rb.replace('<h3>답장 초안</h3>', '')+'</div></details></div>' : '';
+  const tasksBlk = blk("할 일", (m.tasks||[]).concat(customOf(m)).map(t => t.custom ? esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+' <span class="hint">· 직접 추가</span>' : t.superseded ? '<s>'+esc(t.text)+'</s> <span class="badge"><span class="dot"></span>변경됨</span>'+(t.superseded.why ? '<br><span class="hint">'+esc(t.superseded.why)+'</span>' : "") : esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+(t.kind === "watch" && !mineMap[t.id] ? ' · 지켜볼 일(담당 '+esc(t.owner || "미정")+')' : '')+'<br>'+srcInfo(t.source)));
+  const cls = [m.importance === "low" ? "low" : "", isNew ? "new" : ""].filter(Boolean).join(" ");
+  return '<details id="'+esc((prefix || "")+m.id)+'"'+(cls ? ' class="'+cls+'"' : '')+' data-mail="'+esc(m.id)+'"><summary>'+
+    '<span class="m-time"><span>'+esc(m.time)+'</span>'+(prefix ? '<span class="m-date">'+esc(md(m.date))+'</span>' : '')+(isNew ? '<span class="m-newl">새</span>' : '')+'</span>'+
+    '<span class="m-main"><span class="m-who"><b>'+esc(wName || "보낸 사람 없음")+'</b>'+(wOrg ? ' · '+esc(wOrg) : '')+'</span>'+
+    '<span class="m-subj">'+(cs.pre ? '<span class="m-pre">'+esc(cs.pre)+'</span>' : '')+esc(cs.main)+(thMails.length > 1 ? '<span class="m-cnt" title="같은 대화 '+thMails.length+'통이 한 줄로 묶여 있어요"> · '+thMails.length+'통</span>' : '')+'</span>'+
+    (sub ? '<span class="m-one">'+sub+'</span>' : '')+'</span>'+
+    '<span class="m-tags">'+tags.join("")+'</span>'+
+    '</summary><div class="body"><div class="from-row"><span class="from"><b>'+esc(wName)+'</b>'+(wOrg ? ' · '+esc(wOrg) : '')+' · '+esc(md(m.date))+' ('+WD[new Date(m.date+"T00:00:00").getDay()]+') '+esc(m.time)+
+    (m.replied ? ' · <span title="보낸 편지함에 '+esc(m.replied)+' 답장이 있어요">답장함 '+esc(m.replied.split(" ")[0])+'</span>' : '')+'</span>'+
     '<span class="open-btns">'+(sN > 1 ? '<button type="button" class="btn ghost" data-series="'+esc(m.series.name)+'">회차 기록 보기 · '+sN+'회차</button>' : '')+
     (m.event ? '<button type="button" class="btn ghost" data-ics="'+esc(m.id)+'" title="'+esc(m.event.title)+(m.event.place ? ' · '+esc(m.event.place) : '')+'">캘린더에 추가 · '+esc(md(m.event.date))+(m.event.start ? ' '+esc(m.event.start) : '')+'</button>' : '')+
     ((customMap[m.id]||[]).length ? '<span class="badge success"><span class="dot"></span>할 일로 추가됨</span>' : '<button type="button" class="btn ghost" data-addtask="'+esc(m.id)+'">할 일로 추가</button>')+
     '<a class="btn secondary" href="'+esc(m.gwUrl || GW_HOME)+'" target="_blank" rel="noopener">'+(m.gwUrl ? "그룹웨어에서 열기" : "그룹웨어 열기")+'</a></span></div>'+
     (m.warning ? warnBlock(m, fl, wTitle) : riskList(m))+threadWarn+
-    blk("할 일", (m.tasks||[]).concat(customOf(m)).map(t => t.custom ? esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+' <span class="hint">· 직접 추가</span>' : t.superseded ? '<s>'+esc(t.text)+'</s> <span class="badge"><span class="dot"></span>변경됨</span>'+(t.superseded.why ? '<br><span class="hint">'+esc(t.superseded.why)+'</span>' : "") : esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+(t.kind === "watch" && !mineMap[t.id] ? ' · 지켜볼 일(담당 '+esc(t.owner || "미정")+')' : '')+'<br>'+srcInfo(t.source))) +
-    replyBlock(m) +
+    blk("요약", (m.points||[]).map(esc)) +
     ((m.threadNew||[]).length ? '<div class="blk"><h3>이번 답장에서 새로 나온 내용</h3><ul class="t-new">'+m.threadNew.map(x => '<li>'+esc(x)+'</li>').join("")+'</ul></div>' : '') +
     (tSum ? blk("대화 정리 · 회신 "+(th.length - 1)+"통까지", tSum.map(esc)) : "") +
-    blk("핵심 내용", (m.points||[]).map(esc)) +
-    (th ? '<div class="blk"><h3>대화 흐름 · '+th.length+'통</h3><ol class="t-flow">'+th.map((it, i) =>
-      '<li class="'+(i===0?"now":"")+'"><span class="t-when">'+esc(md(it.date))+' '+esc(it.time)+'</span><span class="t-body"><b>'+esc((it.from||"").split("·")[0].trim())+'</b> '+esc(it.oneLine)+
-      (it.threadNew.length ? '<span class="t-sub">새 내용: '+it.threadNew.map(esc).join(" · ")+'</span>' : '')+
-      (it.quoted ? '<span class="t-sub">받은편지함에는 없고 인용으로만 확인</span>' : it.here ? '' : '<span class="t-sub">월별 보관 파일에 있어요</span>')+'</span></li>').join("")+'</ol></div>' : '') +
+    tasksBlk + reply + flow +
     (rel.length ? '<div class="blk"><h3>관련 대화</h3><ul>'+rel.map(r => '<li>'+(r.card ? '<a href="#'+esc(r.card)+'" data-open="'+esc(r.card)+'">'+esc(r.subject)+'</a>' : esc(r.subject)+' <span class="hint">(월별 보관 파일)</span>')+
       ' <span class="hint">· '+esc(md(r.date))+(r.why ? ' · '+esc(r.why) : '')+'</span></li>').join("")+'</ul></div>' : '') +
-    blk("첨부", (m.attachments||[]).map(esc)) +
+    blk("첨부 "+(nAtt || ""), (m.attachments||[]).map(esc)) +
     ((m.attView||[]).length ? '<div class="att-view">'+m.attView.map(x => '<a class="btn ghost" href="'+esc(x.href)+'" target="_blank" rel="noopener" title="첨부에서 뽑은 글자만 보여 줘요(원본 파일을 열지 않아요)">'+ICON.clip+'내용 보기 · '+esc(x.name)+'</a>').join("")+'</div>' : '') +
     '</div></details>';
 }
@@ -1095,9 +1160,15 @@ function renderMails(){
   const sorted = listMails();
   const shown = sorted.filter(m => dayDiff(m.date) > -SHOW.mailDays);
   const left = sorted.length - shown.length;
+  // 새 메일(아직 펼쳐 보지 않은 메일)은 맨 위 '새로 온 메일' 묶음으로, 나머지는 날짜별로
+  const fresh = sorted.filter(isNewMail), freshSet = new Set(fresh.map(m => m.id));
   const groups = [];
-  for(const m of shown){ const g = groups[groups.length-1]; if(g && g.date === m.date) g.items.push(m); else groups.push({date:m.date, items:[m]}); }
-  const html = groups.map(g => '<div class="day">'+dayLabel(g.date)+'</div><div class="acc mails">'+g.items.map(m => mailItem(m)).join("")+'</div>').join("");
+  for(const m of shown){ if(freshSet.has(m.id)) continue; const g = groups[groups.length-1]; if(g && g.date === m.date) g.items.push(m); else groups.push({date:m.date, items:[m]}); }
+  const html = (fresh.length ? '<div class="day day-new"><span>새로 온 메일 <span class="n">'+fresh.length+'</span></span><button type="button" class="btn ghost" data-allread>모두 읽음으로</button></div><div class="acc mails">'+fresh.map(m => mailItem(m)).join("")+'</div>' : '') +
+    groups.map(g => '<div class="day">'+dayLabel(g.date)+' <span class="n">'+g.items.length+'</span></div><div class="acc mails">'+g.items.map(m => mailItem(m)).join("")+'</div>').join("");
+  const nTaskMail = sorted.filter(m => openTaskN(m)).length, nWarn = sorted.filter(m => m.warning && !flagOf(m)).length;
+  const lead = [fresh.length ? '새 메일 <b>'+fresh.length+'통</b>' : '새 메일 없음', nTaskMail ? '할 일이 있는 메일 <b>'+nTaskMail+'통</b>' : '', nWarn ? '확인할 보안 경고 <b>'+nWarn+'통</b>' : ''].filter(Boolean).join(' · ');
+  document.getElementById("mailsLead").innerHTML = lead;
   document.getElementById("mails").innerHTML = (html ||
     '<div class="card"><div class="empty">'+ICON.inbox+'<b style="font-size:18px">최근 '+SHOW.mailDays+'일 동안 받은 메일이 없어요</b><span class="hint">새 메일이 오면 1분 안에 요약해서 여기에 보여 드릴게요.</span></div></div>') +
     moreBtn("mail", left, "지난 메일 더 보기 · "+left+"통");
@@ -1172,6 +1243,8 @@ document.addEventListener("click", e => {
   }
   const mdb = e.target.closest("[data-markdone]");
   if(mdb){ e.preventDefault(); doneMap[mdb.dataset.markdone] = new Date().toISOString(); store.set("gwmail.done", doneMap); render(); renderTabs(); return; }
+  const arb = e.target.closest("[data-allread]");
+  if(arb){ e.preventDefault(); markOpened(listMails().filter(isNewMail).map(m => m.id)); renderMails(); renderTabs(); return; }
   const icb = e.target.closest("[data-ics]");
   if(icb){ e.preventDefault(); const m = MAILS.find(x => x.id === icb.dataset.ics); if(m && m.event) downloadIcs(m); return; }
   const sb = e.target.closest("[data-series]");
@@ -1267,11 +1340,18 @@ document.addEventListener("click", e => {
   d.open = true; d.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block:"center"});
   d.classList.add("flash"); setTimeout(() => d.classList.remove("flash"), 1600);
 });
+// 메일 카드를 펼치면 읽은 것으로 기록 (새 메일 표시를 끄고 숫자를 다시 센다. 목록 자리는 다음 화면 갱신 때 옮겨요)
+document.addEventListener("toggle", e => {
+  const d = e.target; if(!d.open || !d.dataset || !d.dataset.mail || openedMap[d.dataset.mail]) return;
+  markOpened([d.dataset.mail]); d.classList.remove("new");
+  const nl = d.querySelector(".m-newl"); if(nl) nl.remove();
+  renderTabs();
+}, true);
 // 탭(1280px 미만): 마지막에 본 탭을 기억. 받은 메일 탭을 열면 그때까지 온 메일을 본 것으로 쳐요
 const wide = matchMedia("(min-width:1280px)");
 const mailKey = m => m.date + " " + m.time;
 let seenAt = store.get("gwmail.seenAt");
-function newMails(){ return seenAt ? listMails().filter(m => mailKey(m) > seenAt).length : 0; }
+function newMails(){ return listMails().filter(isNewMail).length; }
 function markSeen(){
   const top = listMails()[0]; if(!top) return;
   if(!seenAt || mailKey(top) > seenAt){ seenAt = mailKey(top); store.set("gwmail.seenAt", seenAt); }
