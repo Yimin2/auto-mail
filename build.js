@@ -480,13 +480,15 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .day-new{display:flex;align-items:center;justify-content:space-between;color:var(--text)}
 .day-new .btn{min-height:0;height:32px;padding:0 var(--space-3);font-size:14px;font-weight:500}
 /* 목록 한 통: 시각 칸 | 보낸 사람·제목·요약 | 꼬리표 */
-.mails summary{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:start;gap:0 var(--space-4);min-height:auto;padding:14px var(--space-5) 14px var(--space-4);font-weight:400;position:relative}
-.mails .m-time{display:flex;flex-direction:column;align-items:flex-end;font-size:14px;line-height:24px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mails summary{display:grid;grid-template-columns:48px 108px minmax(0,1fr) auto;align-items:start;gap:0 var(--space-4);min-height:auto;padding:14px var(--space-5);font-weight:400;position:relative}
+.mails .m-time{display:flex;flex-direction:column;font-size:15px;line-height:24px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mails .m-who{display:flex;flex-direction:column;min-width:0}
+.mails .m-who b{font-size:15px;line-height:24px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mails .m-who span{font-size:13px;line-height:22px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day-sub{margin:var(--space-3) 0 var(--space-2);font-size:13px}
 .mails .m-date{font-size:13px;line-height:18px}
-.mails .m-newl{font-size:12px;line-height:18px;font-weight:700;color:var(--text)}
+.mails .m-newl{font-size:12px;line-height:18px;font-weight:700;color:var(--primary-text)}
 .mails .m-main{min-width:0;display:flex;flex-direction:column}
-.mails .m-who{font-size:14px;line-height:24px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mails .m-who b{color:var(--text);font-weight:600}
 .mails .m-subj{font-size:16px;line-height:24px;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mails .m-pre{font-size:13px;font-weight:500;color:var(--text-muted);margin-right:6px}
 .mails .m-cnt{font-size:13px;font-weight:500;color:var(--text-muted)}
@@ -499,16 +501,16 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .mails .m-tag.warn{border-color:var(--warning-border);color:var(--warning-text);font-weight:600}
 .mails .m-tag.danger{border-color:var(--danger-border);color:var(--danger-text);font-weight:600}
 /* 새 메일: 색 대신 왼쪽 막대 · '새' 글자 · 굵은 제목 */
-.mails details.new>summary::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--text)}
+.mails details.new>summary::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--primary)}
 .mails details.new .m-subj{font-weight:700}
-.mails details.new .m-time>span:first-child{color:var(--text);font-weight:700}
+.mails details.new .m-time>span:first-child{font-weight:700}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:640px){.mails summary{grid-template-columns:44px minmax(0,1fr);padding-right:var(--space-4)}.mails .m-tags{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:center;padding-top:var(--space-2)}}
+@media (max-width:767px){.mails summary{grid-template-columns:48px minmax(0,1fr);gap:0 var(--space-3);padding-right:var(--space-4)}.mails .m-who{grid-column:2;flex-direction:row;gap:6px;align-items:baseline}.mails .m-main,.mails .m-tags{grid-column:2}.mails .m-tags{flex-direction:row;flex-wrap:wrap;align-items:center;padding-top:var(--space-2)}}
 /* 펼친 메일: 글 폭을 묶고 덩어리 사이를 넉넉히 */
-.acc.mails .body{color:var(--text);display:flex;flex-direction:column;gap:var(--space-6);padding-left:calc(56px + var(--space-4) + var(--space-4))}
+.acc.mails .body{color:var(--text);display:flex;flex-direction:column;gap:var(--space-6);padding-left:calc(48px + 108px + var(--space-4) * 2 + var(--space-5))}
 .mails .body>*{max-width:720px}
 .mails .body>.from-row{max-width:none}
-@media (max-width:640px){.acc.mails .body{padding-left:var(--space-4)}}
+@media (max-width:1023px){.acc.mails .body{padding-left:var(--space-5)}}
 .mails .from{font-size:14px;line-height:22px;color:var(--text-muted)}
 .mails .from b{color:var(--text)}
 .mails .blk h3{margin:0 0 var(--space-2);font-size:13px;line-height:20px;font-weight:700;color:var(--text-muted)}
@@ -1125,8 +1127,9 @@ function mailItem(m, prefix){
   const tasksBlk = blk("할 일", (m.tasks||[]).concat(customOf(m)).map(t => t.custom ? esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+' <span class="hint">· 직접 추가</span>' : t.superseded ? '<s>'+esc(t.text)+'</s> <span class="badge"><span class="dot"></span>변경됨</span>'+(t.superseded.why ? '<br><span class="hint">'+esc(t.superseded.why)+'</span>' : "") : esc(t.text)+(t.due?' · '+esc(md(t.due))+'까지':"")+(t.kind === "watch" && !mineMap[t.id] ? ' · 지켜볼 일(담당 '+esc(t.owner || "미정")+')' : '')+'<br>'+srcInfo(t.source)));
   const cls = [m.importance === "low" ? "low" : "", isNew ? "new" : ""].filter(Boolean).join(" ");
   return '<details id="'+esc((prefix || "")+m.id)+'"'+(cls ? ' class="'+cls+'"' : '')+' data-mail="'+esc(m.id)+'"><summary>'+
-    '<span class="m-time"><span>'+esc(m.time)+'</span>'+(prefix ? '<span class="m-date">'+esc(md(m.date))+'</span>' : '')+(isNew ? '<span class="m-newl">새</span>' : '')+'</span>'+
-    '<span class="m-main"><span class="m-who"><b>'+esc(wName || "보낸 사람 없음")+'</b>'+(wOrg ? ' · '+esc(wOrg) : '')+'</span>'+
+    '<span class="m-time"><span>'+esc(m.time)+'</span>'+(prefix ? '<span class="m-date">'+esc(md(m.date))+'</span>' : '')+(isNew ? '<span class="vh">새 메일</span>' : '')+'</span>'+
+    '<span class="m-who"><b>'+esc(wName || "보낸 사람 없음")+'</b>'+(wOrg ? '<span>'+esc(wOrg)+'</span>' : '')+'</span>'+
+    '<span class="m-main">'+
     '<span class="m-subj">'+(cs.pre ? '<span class="m-pre">'+esc(cs.pre)+'</span>' : '')+esc(cs.main)+(thMails.length > 1 ? '<span class="m-cnt" title="같은 대화 '+thMails.length+'통이 한 줄로 묶여 있어요"> · '+thMails.length+'통</span>' : '')+'</span>'+
     (sub ? '<span class="m-one">'+sub+'</span>' : '')+'</span>'+
     '<span class="m-tags">'+tags.join("")+'</span>'+
@@ -1164,7 +1167,9 @@ function renderMails(){
   const fresh = sorted.filter(isNewMail), freshSet = new Set(fresh.map(m => m.id));
   const groups = [];
   for(const m of shown){ if(freshSet.has(m.id)) continue; const g = groups[groups.length-1]; if(g && g.date === m.date) g.items.push(m); else groups.push({date:m.date, items:[m]}); }
-  const html = (fresh.length ? '<div class="day day-new"><span>새로 온 메일 <span class="n">'+fresh.length+'</span></span><button type="button" class="btn ghost" data-allread>모두 읽음으로</button></div><div class="acc mails">'+fresh.map(m => mailItem(m)).join("")+'</div>' : '') +
+  const byDay = arr => { const out = []; for(const m of arr){ const g = out[out.length-1]; if(g && g.date === m.date) g.items.push(m); else out.push({date:m.date, items:[m]}); } return out; };
+  const html = (fresh.length ? '<div class="day day-new"><span>새로 온 메일 <span class="n">'+fresh.length+'</span></span><button type="button" class="btn ghost" data-allread>모두 읽음으로</button></div>'+
+    byDay(fresh).map(g => '<div class="day day-sub">'+dayLabel(g.date)+'</div><div class="acc mails">'+g.items.map(m => mailItem(m)).join("")+'</div>').join("") : '') +
     groups.map(g => '<div class="day">'+dayLabel(g.date)+' <span class="n">'+g.items.length+'</span></div><div class="acc mails">'+g.items.map(m => mailItem(m)).join("")+'</div>').join("");
   const nTaskMail = sorted.filter(m => openTaskN(m)).length, nWarn = sorted.filter(m => m.warning && !flagOf(m)).length;
   const lead = [fresh.length ? '새 메일 <b>'+fresh.length+'통</b>' : '새 메일 없음', nTaskMail ? '할 일이 있는 메일 <b>'+nTaskMail+'통</b>' : '', nWarn ? '확인할 보안 경고 <b>'+nWarn+'통</b>' : ''].filter(Boolean).join(' · ');
@@ -1344,7 +1349,7 @@ document.addEventListener("click", e => {
 document.addEventListener("toggle", e => {
   const d = e.target; if(!d.open || !d.dataset || !d.dataset.mail || openedMap[d.dataset.mail]) return;
   markOpened([d.dataset.mail]); d.classList.remove("new");
-  const nl = d.querySelector(".m-newl"); if(nl) nl.remove();
+  const nl = d.querySelector(".m-time .vh"); if(nl) nl.remove();
   renderTabs();
 }, true);
 // 탭(1280px 미만): 마지막에 본 탭을 기억. 받은 메일 탭을 열면 그때까지 온 메일을 본 것으로 쳐요
