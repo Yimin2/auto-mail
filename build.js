@@ -478,11 +478,12 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .day{font-size:14px;line-height:22px;font-weight:700;color:var(--text-muted);margin:var(--space-6) 0 var(--space-2)}
 .day .n{font-weight:600;margin-left:2px}
 .day-new{display:flex;align-items:center;justify-content:space-between;color:var(--text)}
+.lead-btn{min-height:0;height:28px;padding:0 var(--space-2);font-size:13px;font-weight:500;vertical-align:1px}
 .day-new .btn{min-height:0;height:32px;padding:0 var(--space-3);font-size:14px;font-weight:500}
 /* 목록 한 통: 시각 칸 | 보낸 사람·제목·요약 | 꼬리표 */
 .mails summary{display:grid;grid-template-columns:48px 108px minmax(0,1fr) auto;align-items:start;gap:0 var(--space-4);min-height:auto;padding:14px var(--space-5);font-weight:400;position:relative}
-.mails .m-time{display:flex;flex-direction:column;font-size:15px;line-height:24px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
-.mails .m-who{display:flex;flex-direction:column;min-width:0}
+.mails .m-time{align-self:center;display:flex;flex-direction:column;font-size:15px;line-height:24px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mails .m-who{align-self:center;display:flex;flex-direction:column;min-width:0}
 .mails .m-who b{font-size:15px;line-height:24px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mails .m-who span{font-size:13px;line-height:22px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .day-sub{margin:var(--space-3) 0 var(--space-2);font-size:13px}
@@ -1260,18 +1261,15 @@ function listMails(){
 }
 function renderMails(){
   const sorted = listMails();
-  const shown = sorted.filter(m => dayDiff(m.date) > -SHOW.mailDays);
+  // 날짜별로만 묶는다. 새 메일(아직 펼쳐 보지 않은 메일)은 그 자리에서 파란 표시로 구분
+  const fresh = sorted.filter(isNewMail);
+  const shown = sorted.filter(m => dayDiff(m.date) > -SHOW.mailDays || isNewMail(m));
   const left = sorted.length - shown.length;
-  // 새 메일(아직 펼쳐 보지 않은 메일)은 맨 위 '새로 온 메일' 묶음으로, 나머지는 날짜별로
-  const fresh = sorted.filter(isNewMail), freshSet = new Set(fresh.map(m => m.id));
   const groups = [];
-  for(const m of shown){ if(freshSet.has(m.id)) continue; const g = groups[groups.length-1]; if(g && g.date === m.date) g.items.push(m); else groups.push({date:m.date, items:[m]}); }
-  const byDay = arr => { const out = []; for(const m of arr){ const g = out[out.length-1]; if(g && g.date === m.date) g.items.push(m); else out.push({date:m.date, items:[m]}); } return out; };
-  const html = (fresh.length ? '<div class="day day-new"><span>새로 온 메일 <span class="n">'+fresh.length+'</span></span><button type="button" class="btn ghost" data-allread>모두 읽음으로</button></div>'+
-    byDay(fresh).map(g => '<div class="day day-sub">'+dayLabel(g.date)+'</div><div class="acc mails">'+g.items.map(m => mailItem(m)).join("")+'</div>').join("") : '') +
-    groups.map(g => '<div class="day">'+dayLabel(g.date)+' <span class="n">'+g.items.length+'</span></div><div class="acc mails">'+g.items.map(m => mailItem(m)).join("")+'</div>').join("");
+  for(const m of shown){ const g = groups[groups.length-1]; if(g && g.date === m.date) g.items.push(m); else groups.push({date:m.date, items:[m]}); }
+  const html = groups.map(g => '<div class="day">'+dayLabel(g.date)+' <span class="n">'+g.items.length+'</span></div><div class="acc mails">'+g.items.map(m => mailItem(m)).join("")+'</div>').join("");
   const nTaskMail = sorted.filter(m => openTaskN(m)).length, nWarn = sorted.filter(m => m.warning && !flagOf(m)).length;
-  const lead = [fresh.length ? '새 메일 <b>'+fresh.length+'통</b>' : '새 메일 없음', nTaskMail ? '할 일이 있는 메일 <b>'+nTaskMail+'통</b>' : '', nWarn ? '확인할 보안 경고 <b>'+nWarn+'통</b>' : ''].filter(Boolean).join(' · ');
+  const lead = [fresh.length ? '새 메일 <b class="new-n">'+fresh.length+'통</b> <button type="button" class="btn ghost lead-btn" data-allread>모두 읽음으로</button>' : '새 메일 없음', nTaskMail ? '할 일이 있는 메일 <b>'+nTaskMail+'통</b>' : '', nWarn ? '확인할 보안 경고 <b>'+nWarn+'통</b>' : ''].filter(Boolean).join(' · ');
   document.getElementById("mailsLead").innerHTML = lead;
   document.getElementById("mails").innerHTML = (html ||
     '<div class="card"><div class="empty">'+ICON.inbox+'<b style="font-size:18px">최근 '+SHOW.mailDays+'일 동안 받은 메일이 없어요</b><span class="hint">새 메일이 오면 1분 안에 요약해서 여기에 보여 드릴게요.</span></div></div>') +
@@ -1459,7 +1457,7 @@ document.addEventListener("toggle", e => {
   const nl = d.querySelector(".m-time .vh"); if(nl) nl.remove();
   // 같은 메일이 다른 곳(검색 결과 등)에도 있으면 함께 표시를 끄고, '새로 온 메일' 숫자도 줄인다
   document.querySelectorAll('details.new[data-mail="'+CSS.escape(d.dataset.mail)+'"]').forEach(x => x.classList.remove("new"));
-  const n = document.querySelector(".day-new .n"); if(n) n.textContent = newMails();
+  const n = document.querySelector("#mailsLead .new-n"); if(n){ const k = newMails(); n.textContent = k+'통'; if(!k){ const b = document.querySelector("#mailsLead [data-allread]"); if(b) b.remove(); } }
   renderTabs();
 }, true);
 // 탭(1280px 미만): 마지막에 본 탭을 기억. 받은 메일 탭을 열면 그때까지 온 메일을 본 것으로 쳐요
