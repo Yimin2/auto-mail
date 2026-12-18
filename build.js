@@ -491,6 +491,9 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .mails .m-main{min-width:0;display:flex;flex-direction:column}
 .mails .m-subj{font-size:16px;line-height:24px;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mails .m-pre{font-size:13px;font-weight:500;color:var(--text-muted);margin-right:6px}
+.mails .m-kind{display:inline-block;vertical-align:2px;margin-right:6px;padding:0 6px;font-size:12px;line-height:18px;font-weight:600;color:var(--text-muted);border:1px solid var(--border-strong);border-radius:var(--radius-sm)}
+.mails .m-kind.k-re{color:var(--chart-1);border-color:var(--chart-1)}
+.mails .m-kind.k-fw{color:var(--chart-4);border-color:var(--chart-4)}
 .mails .m-cnt{font-size:13px;font-weight:500;color:var(--text-muted)}
 .mails .m-one{margin-top:2px;font-size:14px;line-height:22px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mails .m-ser{font-size:13px}
@@ -1064,9 +1067,10 @@ function cleanSubj(s){
     break;
   }
   if(t.startsWith("[") && t.endsWith("]")) t = t.slice(1, -1).trim();
-  if(!t) return { pre: "", main: orig };
-  const pre = [rd ? "읽음 확인" : "", re ? "회신" : "", fw ? "전달" : ""].filter(Boolean).concat([...new Set(tags)]).join(" · ");
-  return { pre, main: t };
+  if(!t) return { pre: "", main: orig, kinds: [] };
+  const kinds = [rd ? "읽음 확인" : "", re ? "회신" : "", fw ? "전달" : ""].filter(Boolean);
+  const pre = kinds.concat([...new Set(tags)]).join(" · ");
+  return { pre, main: t, kinds, tags: [...new Set(tags)] };
 }
 // 새 메일 = 기준 시각 뒤에 왔고 아직 펼쳐 보지 않은 메일 (펼치면 읽은 것으로 기록 · 새로 고쳐도 유지)
 const openedMap = store.get("gwmail.opened") || {};
@@ -1115,12 +1119,11 @@ function mailItem(m, prefix){
   const wName = plain(wi >= 0 ? who.slice(0, wi) : who), wOrg = wi >= 0 ? plain(who.slice(wi + 1)) : "";
   const cs = cleanSubj(m.subject), isNew = !prefix && isNewMail(m);
   const sub = [one, seriesTxt ? '<span class="m-ser">'+seriesTxt+'</span>' : "", nAtt ? '첨부 '+nAtt : ""].filter(Boolean).join(" · ");
-  // 대화 흐름: 최근 2통만 펼쳐 두고 나머지는 접어 둔다
+  // 대화 흐름: 모두 펼쳐 둔다
   const flowRow = (it, i) => '<li class="'+(i===0?"now":"")+'"><span class="t-when">'+esc(md(it.date))+' '+esc(it.time)+'</span><span class="t-body">'+(it.gw ? '<a class="t-link" href="'+esc(it.gw)+'" target="_blank" rel="noopener" title="이 메일 원본을 그룹웨어에서 열어요">' : '')+'<b>'+esc((it.from||"").split("·")[0].trim())+'</b> '+esc(it.oneLine)+(it.gw ? '</a>' : '')+
     (it.threadNew.length ? '<span class="t-sub">새 내용: '+it.threadNew.map(esc).join(" · ")+'</span>' : '')+
     (it.quoted ? '<span class="t-sub">받은편지함에는 없고 인용으로만 확인</span>' : it.here ? '' : '<span class="t-sub">월별 보관 파일에 있어요</span>')+'</span></li>';
-  const flow = th ? '<div class="blk"><h3>대화 흐름 · '+th.length+'통</h3><ol class="t-flow">'+th.slice(0, 2).map(flowRow).join("")+'</ol>'+
-    (th.length > 2 ? '<details class="t-more"><summary>나머지 '+(th.length - 2)+'통 더 보기</summary><ol class="t-flow">'+th.slice(2).map((it, i) => flowRow(it, i + 2)).join("")+'</ol></details>' : '')+'</div>' : '';
+  const flow = th ? '<div class="blk"><h3>대화 흐름 · '+th.length+'통</h3><ol class="t-flow">'+th.map(flowRow).join("")+'</ol></div>' : '';
   // 답장 초안: 길어서 기본은 접어 둔다 (만드는 중이면 펼침)
   const rb = replyBlock(m), nLine = m.reply ? m.reply.split(String.fromCharCode(10)).length : 0;
   const reply = rb ? '<div class="blk"><details class="fold" id="'+esc((prefix || "")+m.id)+'-reply"'+(draftPending(m) ? ' open' : '')+'><summary>답장 초안<span class="hint">'+(m.reply ? nLine+'줄 · 펼치기' : '아직 없음 · 만들기')+'</span></summary><div class="fold-in">'+rb.replace('<h3>답장 초안</h3>', '')+'</div></details></div>' : '';
@@ -1130,7 +1133,7 @@ function mailItem(m, prefix){
     '<span class="m-time"><span>'+esc(m.time)+'</span>'+(prefix ? '<span class="m-date">'+esc(md(m.date))+'</span>' : '')+(isNew ? '<span class="vh">새 메일</span>' : '')+'</span>'+
     '<span class="m-who"><b>'+esc(wName || "보낸 사람 없음")+'</b>'+(wOrg ? '<span>'+esc(wOrg)+'</span>' : '')+'</span>'+
     '<span class="m-main">'+
-    '<span class="m-subj">'+(cs.pre ? '<span class="m-pre">'+esc(cs.pre)+'</span>' : '')+esc(cs.main)+(thMails.length > 1 ? '<span class="m-cnt" title="같은 대화 '+thMails.length+'통이 한 줄로 묶여 있어요"> · '+thMails.length+'통</span>' : '')+'</span>'+
+    '<span class="m-subj">'+(cs.kinds||[]).map(k => '<span class="m-kind'+(k === "회신" ? ' k-re' : k === "전달" ? ' k-fw' : '')+'">'+esc(k)+'</span>').join("")+((cs.tags||[]).length ? '<span class="m-pre">'+esc(cs.tags.join(" · "))+'</span>' : '')+esc(cs.main)+(thMails.length > 1 ? '<span class="m-cnt" title="같은 대화 '+thMails.length+'통이 한 줄로 묶여 있어요"> · '+thMails.length+'통</span>' : '')+'</span>'+
     (sub ? '<span class="m-one">'+sub+'</span>' : '')+'</span>'+
     '<span class="m-tags">'+tags.join("")+'</span>'+
     '</summary><div class="body"><div class="from-row"><span class="from"><b>'+esc(wName)+'</b>'+(wOrg ? ' · '+esc(wOrg) : '')+' · '+esc(md(m.date))+' ('+WD[new Date(m.date+"T00:00:00").getDay()]+') '+esc(m.time)+
@@ -1139,7 +1142,7 @@ function mailItem(m, prefix){
     (m.event ? '<button type="button" class="btn ghost" data-ics="'+esc(m.id)+'" title="'+esc(m.event.title)+(m.event.place ? ' · '+esc(m.event.place) : '')+'">캘린더에 추가 · '+esc(md(m.event.date))+(m.event.start ? ' '+esc(m.event.start) : '')+'</button>' : '')+
     ((customMap[m.id]||[]).length ? '<span class="badge success"><span class="dot"></span>할 일로 추가됨</span>' : '<button type="button" class="btn ghost" data-addtask="'+esc(m.id)+'">할 일로 추가</button>')+
     '<a class="btn secondary" href="'+esc(m.gwUrl || GW_HOME)+'" target="_blank" rel="noopener">'+(m.gwUrl ? "그룹웨어에서 열기" : "그룹웨어 열기")+'</a></span></div>'+
-    (m.warning ? warnBlock(m, fl, wTitle) : riskList(m))+threadWarn+
+    (m.warning ? warnBlock(m, fl, wTitle) : '')+threadWarn+
     blk("요약", (m.points||[]).map(esc)) +
     ((m.threadNew||[]).length ? '<div class="blk"><h3>이번 답장에서 새로 나온 내용</h3><ul class="t-new">'+m.threadNew.map(x => '<li>'+esc(x)+'</li>').join("")+'</ul></div>' : '') +
     (tSum ? blk("대화 정리 · 회신 "+(th.length - 1)+"통까지", tSum.map(esc)) : "") +
