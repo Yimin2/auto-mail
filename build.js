@@ -540,6 +540,9 @@ dialog.settings::backdrop{background:rgba(0,0,0,.35)}
 .mails .w-more ul{font-size:14px;line-height:22px;color:var(--text-muted)}
 .mails .blk li+li{margin-top:var(--space-1)}
 .from-row{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-2) var(--space-4);flex-wrap:nowrap}
+.flag-safe{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;font-size:13px;color:var(--text-muted);padding:2px 10px 2px 8px;border:1px solid var(--border);border-radius:999px;background:var(--surface)}
+.flag-safe svg{width:14px;height:14px;color:var(--success-text);flex:none}
+.flag-safe .link-btn{border:0;background:none;padding:0;margin-left:2px;font:inherit;font-size:12.5px;color:var(--primary-text);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .from-row .btn{text-decoration:none;height:28px;min-height:0;padding:0 10px;font-size:13px;font-weight:500;border-radius:var(--radius-sm)}
 .from-row .open-btns{flex:none;gap:6px;flex-wrap:nowrap}
 .from-row .from{flex:1 1 auto;min-width:0;padding-top:3px}
@@ -1091,8 +1094,9 @@ function reportText(m){
 function warnBlock(m, fl, wTitle){
   const why = esc(m.warning.split(":").slice(1).join(":").trim());
   const when = fl ? esc(md(String(flagMap[m.id].at).slice(0,10))) : "";
-  if(fl === "safe") return '<div class="banner success" role="status">'+ICON.check+'<div class="txt"><strong>의심을 해제했어요 · '+when+'</strong>AI 판단: '+esc(wTitle)+(why?' — '+why:'')+'</div>'+
-    '<button type="button" class="act" data-flag="'+esc(m.id)+'" data-v="">되돌리기</button></div>';
+  // 이미 의심 해제한 메일은 한 줄짜리 작은 표시로만 (AI 판단 내용은 마우스를 올리면 보임)
+  if(fl === "safe") return '<div class="flag-safe" role="status" title="AI 판단: '+esc(wTitle)+(why?' — '+why:'')+'">'+ICON.check+'<span>의심 해제함 · '+when+'</span>'+
+    '<button type="button" class="link-btn" data-flag="'+esc(m.id)+'" data-v="">되돌리기</button></div>';
   if(fl === "danger") return riskList(m) + '<div class="flag-actions">'+reportBtn(m)+'</div>' + '<div class="banner danger" role="alert">'+ICON.warn+'<div class="txt"><strong>위험 메일로 표시했어요 · '+when+'</strong>링크를 누르거나 코드를 입력하지 마세요. 정보보안 담당자에게 신고하면 좋아요.</div>'+
     '<button type="button" class="act" data-flag="'+esc(m.id)+'" data-v="">되돌리기</button></div>';
   // 확인 전: 경고 한 덩어리 = 이유 한 줄 + 자동 검사 근거(접힘) + 판정 버튼
